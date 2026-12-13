@@ -10,9 +10,15 @@ permissions:
 
 jobs:
   android:
+    name: Android APK
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tabacuba-src
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: tabacuba-src
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -20,8 +26,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
-      - name: Preparar proyecto
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+      - name: Instalar paquetes Android requeridos
+        run: sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - name: Preparar aplicación
         run: |
           set -e
           mkdir -p www electron build/icons
@@ -32,58 +43,44 @@ jobs:
             "main":"electron/main.cjs",
             "scripts":{"win:build":"electron-builder --win nsis --x64"},
             "dependencies":{"@capacitor/android":"^7.4.0","@capacitor/core":"^7.4.0"},
-            "devDependencies":{"@capacitor/cli":"^7.4.0","electron":"^36.0.0","electron-builder":"^26.0.0"},
-            "build":{"appId":"com.tabacuba.express","productName":"TABACUBA",
-              "directories":{"output":"dist"},"files":["www/**/*","electron/**/*","package.json"],
-              "win":{"target":["nsis"],"icon":"build/icons/icon.ico"},
-              "nsis":{"oneClick":false,"allowToChangeInstallationDirectory":true}}
+            "devDependencies":{"@capacitor/cli":"^7.4.0","electron":"^36.0.0","electron-builder":"^26.0.0"}
           }
           EOF
           echo '{"appId":"com.tabacuba.express","appName":"TABACUBA","webDir":"www","bundledWebRuntime":false}' > capacitor.config.json
-          cat > electron/main.cjs <<'EOF'
-          const {app,BrowserWindow}=require('electron');
-          const path=require('path');
-          function createWindow(){const w=new BrowserWindow({width:1280,height:850,minWidth:360,minHeight:600,autoHideMenuBar:true,webPreferences:{contextIsolation:true,nodeIntegration:false}});w.loadFile(path.join(__dirname,'..','www','index.html'));}
-          app.whenReady().then(createWindow);
-          app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});
-          EOF
-          python -m pip install Pillow
-          python - <<'PY'
-          from PIL import Image,ImageDraw
-          im=Image.new('RGB',(512,512),(17,74,27));d=ImageDraw.Draw(im)
-          d.ellipse((105,45,407,445),fill=(250,249,235))
-          d.line((256,85,256,420),fill=(17,74,27),width=18)
-          d.arc((115,125,265,260),190,350,fill=(17,74,27),width=15)
-          d.arc((245,170,395,300),190,350,fill=(17,74,27),width=15)
-          d.arc((115,235,265,370),190,350,fill=(17,74,27),width=15)
-          d.arc((245,280,395,410),190,350,fill=(17,74,27),width=15)
-          d.rectangle((240,420,272,452),fill=(246,177,24))
-          im.save('build/icons/icon.png');im.save('build/icons/icon.ico',sizes=[(256,256),(128,128),(64,64),(32,32)])
-          PY
           npm install --no-audit --no-fund
           npx cap add android
           npx cap sync android
-          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
       - name: Compilar APK
-        run: cd android && chmod +x gradlew && ./gradlew --no-daemon assembleDebug
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: TABACUBA-Android
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: tabacuba-src/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
 
   windows:
-    runs-on: ubuntu-latest
+    name: Windows EXE
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: tabacuba-src
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: tabacuba-src
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Preparar proyecto Windows
+      - name: Preparar aplicación Windows
+        shell: pwsh
         run: |
-          set -e
-          mkdir -p www electron build/icons
-          cp tabacuba_interfaz_estable.html www/index.html
-          cat > package.json <<'EOF'
+          New-Item -ItemType Directory -Force -Path www, electron, build/icons | Out-Null
+          Copy-Item tabacuba_interfaz_estable.html www/index.html
+          @'
           {
             "name":"tabacuba","version":"1.0.0","private":true,
             "main":"electron/main.cjs",
@@ -94,30 +91,40 @@ jobs:
               "win":{"target":["nsis"],"icon":"build/icons/icon.ico"},
               "nsis":{"oneClick":false,"allowToChangeInstallationDirectory":true}}
           }
-          EOF
-          cat > electron/main.cjs <<'EOF'
-          const {app,BrowserWindow}=require('electron');const path=require('path');
+          '@ | Set-Content -Encoding utf8 package.json
+          @'
+          const {app,BrowserWindow}=require('electron');
+          const path=require('path');
           function createWindow(){const w=new BrowserWindow({width:1280,height:850,minWidth:360,minHeight:600,autoHideMenuBar:true,webPreferences:{contextIsolation:true,nodeIntegration:false}});w.loadFile(path.join(__dirname,'..','www','index.html'));}
-          app.whenReady().then(createWindow);app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});
-          EOF
-          python -m pip install Pillow
-          python - <<'PY'
-          from PIL import Image,ImageDraw
-          im=Image.new('RGB',(512,512),(17,74,27));d=ImageDraw.Draw(im)
-          d.ellipse((105,45,407,445),fill=(250,249,235));d.line((256,85,256,420),fill=(17,74,27),width=18)
-          d.arc((115,125,265,260),190,350,fill=(17,74,27),width=15);d.arc((245,170,395,300),190,350,fill=(17,74,27),width=15)
-          d.arc((115,235,265,370),190,350,fill=(17,74,27),width=15);d.arc((245,280,395,410),190,350,fill=(17,74,27),width=15)
-          d.rectangle((240,420,272,452),fill=(246,177,24));im.save('build/icons/icon.ico',sizes=[(256,256),(128,128),(64,64),(32,32)])
-          PY
+          app.whenReady().then(createWindow);
+          app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});
+          '@ | Set-Content -Encoding utf8 electron/main.cjs
+          python -m pip install --disable-pip-version-check Pillow
+          @'
+          from PIL import Image, ImageDraw
+          im=Image.new('RGB',(512,512),(17,74,27)); d=ImageDraw.Draw(im)
+          d.ellipse((105,45,407,445),fill=(250,249,235))
+          d.line((256,85,256,420),fill=(17,74,27),width=18)
+          d.arc((115,125,265,260),190,350,fill=(17,74,27),width=15)
+          d.arc((245,170,395,300),190,350,fill=(17,74,27),width=15)
+          d.arc((115,235,265,370),190,350,fill=(17,74,27),width=15)
+          d.arc((245,280,395,410),190,350,fill=(17,74,27),width=15)
+          d.rectangle((240,420,272,452),fill=(246,177,24))
+          im.save('build/icons/icon.ico',sizes=[(256,256),(128,128),(64,64),(32,32)])
+          '@ | Set-Content -Encoding utf8 generate_icon.py
+          python generate_icon.py
           npm install --no-audit --no-fund
-      - name: Compilar instalador Windows EXE
+      - name: Compilar instalador Windows
         run: npm run win:build
       - uses: actions/upload-artifact@v4
         with:
           name: TABACUBA-Windows
-          path: dist/*.exe
+          path: tabacuba-src/dist/*.exe
+          if-no-files-found: error
+          retention-days: 30
 
   release:
+    name: Publicar APK y EXE
     runs-on: ubuntu-latest
     needs: [android, windows]
     steps:
@@ -130,7 +137,8 @@ jobs:
           tag_name: tabacuba-v1.0.${{ github.run_number }}
           name: TABACUBA v1.0.${{ github.run_number }}
           body: |
-            Instaladores generados desde el HTML estable de TABACUBA.
-            Android APK y Windows EXE.
+            Instaladores generados automáticamente desde TABACUBA.
+            - Android: APK de instalación directa (firma de depuración).
+            - Windows: instalador EXE NSIS de 64 bits.
           files: release/*
           make_latest: true
