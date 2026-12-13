@@ -68,7 +68,7 @@ jobs:
 
   windows:
     name: Windows EXE
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: source
@@ -79,13 +79,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Preparar aplicación Windows
-        shell: pwsh
+      - name: Instalar Wine para generar el instalador Windows
         run: |
-          $ErrorActionPreference = 'Stop'
-          New-Item -ItemType Directory -Force -Path www, electron, build/icons | Out-Null
-          Copy-Item tabacuba_interfaz_estable.html www/index.html
-          @'
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends wine
+          wine --version
+      - name: Preparar aplicación Windows
+        shell: bash
+        run: |
+          set -e
+          mkdir -p www electron build/icons
+          cp tabacuba_interfaz_estable.html www/index.html
+          cat > package.json <<'EOF'
           {
             "name": "tabacuba",
             "version": "1.0.0",
@@ -107,8 +113,8 @@ jobs:
               "nsis": {"oneClick": false, "allowToChangeInstallationDirectory": true}
             }
           }
-          '@ | Set-Content -Path package.json -Encoding utf8
-          @'
+          EOF
+          cat > electron/main.cjs <<'EOF'
           const {app,BrowserWindow}=require('electron');
           const path=require('path');
           function createWindow(){
@@ -120,9 +126,9 @@ jobs:
           }
           app.whenReady().then(createWindow);
           app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});
-          '@ | Set-Content -Path electron/main.cjs -Encoding utf8
+          EOF
           python -m pip install --disable-pip-version-check Pillow
-          @'
+          python - <<'PY'
           from PIL import Image, ImageDraw
           im=Image.new('RGB',(512,512),(17,74,27)); d=ImageDraw.Draw(im)
           d.ellipse((105,45,407,445),fill=(250,249,235))
@@ -133,11 +139,11 @@ jobs:
           d.arc((245,280,395,410),190,350,fill=(17,74,27),width=15)
           d.rectangle((240,420,272,452),fill=(246,177,24))
           im.save('build/icons/icon.ico',sizes=[(256,256),(128,128),(64,64),(32,32)])
-          '@ | python -
+          PY
           npm install --no-audit --no-fund
       - name: Compilar instalador Windows
-        shell: pwsh
-        run: npm run win:build
+        shell: bash
+        run: WINEDEBUG=-all npm run win:build
       - uses: actions/upload-artifact@v4
         with:
           name: TABACUBA-Windows
