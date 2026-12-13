@@ -60,55 +60,48 @@ jobs:
           if-no-files-found: error
 
   windows:
-    runs-on: windows-latest
+    name: Windows EXE
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tabacuba-src
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: tabacuba-src
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Preparar proyecto Windows
-        shell: bash
+      - name: Instalar Wine para generar el instalador Windows
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends wine
+          wine --version
+      - name: Preparar aplicación Windows
         run: |
           set -e
           mkdir -p www electron build/icons
           cp tabacuba_interfaz_estable.html www/index.html
           cat > package.json <<'EOF'
           {
-            "name": "tabacuba",
-            "version": "1.0.0",
-            "private": true,
-            "main": "electron/main.cjs",
-            "scripts": {
-              "win:build": "electron-builder --win nsis --x64"
-            },
-            "devDependencies": {
-              "electron": "^36.0.0",
-              "electron-builder": "^26.0.0"
-            },
-            "build": {
-              "appId": "com.tabacuba.express",
-              "productName": "TABACUBA",
-              "directories": {"output": "dist"},
-              "files": ["www/**/*", "electron/**/*", "package.json"],
-              "win": {"target": ["nsis"], "icon": "build/icons/icon.ico"},
-              "nsis": {"oneClick": false, "allowToChangeInstallationDirectory": true}
-            }
+            "name":"tabacuba","version":"1.0.0","private":true,
+            "main":"electron/main.cjs",
+            "scripts":{"win:build":"electron-builder --win nsis --x64"},
+            "devDependencies":{"electron":"^36.0.0","electron-builder":"^26.0.0"},
+            "build":{"appId":"com.tabacuba.express","productName":"TABACUBA",
+              "directories":{"output":"dist"},"files":["www/**/*","electron/**/*","package.json"],
+              "win":{"target":["nsis"],"icon":"build/icons/icon.ico"},
+              "nsis":{"oneClick":false,"allowToChangeInstallationDirectory":true}}
           }
           EOF
           cat > electron/main.cjs <<'EOF'
           const {app,BrowserWindow}=require('electron');
           const path=require('path');
-          function createWindow(){
-            const w=new BrowserWindow({
-              width:1280,height:850,minWidth:360,minHeight:600,autoHideMenuBar:true,
-              webPreferences:{contextIsolation:true,nodeIntegration:false}
-            });
-            w.loadFile(path.join(__dirname,'..','www','index.html'));
-          }
+          function createWindow(){const w=new BrowserWindow({width:1280,height:850,minWidth:360,minHeight:600,autoHideMenuBar:true,webPreferences:{contextIsolation:true,nodeIntegration:false}});w.loadFile(path.join(__dirname,'..','www','index.html'));}
           app.whenReady().then(createWindow);
           app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});
           EOF
-          python -m pip install Pillow
+          python -m pip install --disable-pip-version-check Pillow
           python - <<'PY'
           from PIL import Image, ImageDraw
           im=Image.new('RGB',(512,512),(17,74,27)); d=ImageDraw.Draw(im)
@@ -122,80 +115,14 @@ jobs:
           im.save('build/icons/icon.ico',sizes=[(256,256),(128,128),(64,64),(32,32)])
           PY
           npm install --no-audit --no-fund
-      - name: Compilar instalador Windows EXE
-        shell: bash
-        run: npm run win:build
+      - name: Compilar instalador Windows
+        run: WINEDEBUG=-all npm run win:build
       - uses: actions/upload-artifact@v4
         with:
           name: TABACUBA-Windows
-          path: dist/*.exe
+          path: tabacuba-src/dist/*.exe
           if-no-files-found: error
-
-  package:
-    runs-on: ubuntu-latest
-    needs: [android, windows]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: TABACUBA-Android
-          path: instaladores/android
-      - uses: actions/download-artifact@v4
-        with:
-          name: TABACUBA-Windows
-          path: instaladores/windows
-      - name: Integrar instaladores dentro del ZIP del proyecto
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-          from zipfile import ZipFile, ZIP_DEFLATED
-          import os
-          archive = Path("TABACUBA_Proyecto_GitHub_Instaladores.zip")
-          temp = archive.with_suffix(".updated.zip")
-          if not archive.exists():
-              raise SystemExit("No se encontró el ZIP base del proyecto.")
-          apk = next(Path("instaladores/android").glob("*.apk"), None)
-          exe = next(Path("instaladores/windows").glob("*.exe"), None)
-          if apk is None or exe is None:
-              raise SystemExit("Falta el APK o el EXE; no se modificará el ZIP.")
-          with ZipFile(archive, "r") as src, ZipFile(temp, "w", ZIP_DEFLATED) as dst:
-              for item in src.infolist():
-                  if not item.filename.startswith("Instaladores/"):
-                      dst.writestr(item, src.read(item.filename))
-              dst.write(apk, "Instaladores/Android/TABACUBA.apk")
-              dst.write(exe, "Instaladores/Windows/TABACUBA-Instalador.exe")
-          os.replace(temp, archive)
-          with ZipFile(archive, "r") as check:
-              bad = check.testzip()
-              if bad:
-                  raise SystemExit(f"ZIP dañado: {bad}")
-              required = {
-                  "Instaladores/Android/TABACUBA.apk",
-                  "Instaladores/Windows/TABACUBA-Instalador.exe"
-              }
-              if not required.issubset(set(check.namelist())):
-                  raise SystemExit("No quedaron ambos instaladores dentro del ZIP.")
-          print("ZIP actualizado y verificado.")
-          PY
-      - name: Guardar ZIP actualizado en el repositorio
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add TABACUBA_Proyecto_GitHub_Instaladores.zip
-          git commit -m "Añade instaladores Android y Windows al ZIP"
-          git push origin HEAD:main
-      - name: Preparar paquete de entrega
-        run: |
-          mkdir -p entrega
-          cp TABACUBA_Proyecto_GitHub_Instaladores.zip entrega/
-          cp instaladores/android/*.apk entrega/TABACUBA-Android.apk
-          cp instaladores/windows/*.exe entrega/TABACUBA-Windows.exe
-      - uses: actions/upload-artifact@v4
-        with:
-          name: TABACUBA-Paquete-Con-Instaladores
-          path: entrega/*
-          if-no-files-found: error
-
+          retention-days: 30
   release:
     runs-on: ubuntu-latest
     needs: package
