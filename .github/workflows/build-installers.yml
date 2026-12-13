@@ -83,7 +83,8 @@ jobs:
         run: |
           sudo dpkg --add-architecture i386
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends wine
+          sudo apt-get install --yes --no-install-recommends wine xvfb
+          xvfb-run -a wineboot --init
           wine --version
       - name: Preparar aplicación Windows
         shell: bash
@@ -143,7 +144,7 @@ jobs:
           npm install --no-audit --no-fund
       - name: Compilar instalador Windows
         shell: bash
-        run: WINEDEBUG=-all npm run win:build
+        run: xvfb-run -a env WINEDEBUG=-all npm run win:build
       - uses: actions/upload-artifact@v4
         with:
           name: TABACUBA-Windows
