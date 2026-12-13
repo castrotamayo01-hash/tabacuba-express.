@@ -72,42 +72,45 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
 
   windows:
-    runs-on: windows-latest
-    defaults:
-      run:
-        working-directory: source
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          path: source
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: Preparar proyecto Windows
-        shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force www,electron,build/icons | Out-Null
-          Copy-Item tabacuba_interfaz_estable.html www/index.html
-          @'
-          {"name":"tabacuba","version":"1.0.0","private":true,"main":"electron/main.cjs","scripts":{"win:build":"electron-builder --win nsis --x64"},"devDependencies":{"electron":"^36.0.0","electron-builder":"^26.0.0"},"build":{"appId":"com.tabacuba.express","productName":"TABACUBA","directories":{"output":"dist"},"files":["www/**/*","electron/**/*","package.json"],"win":{"target":["nsis"],"icon":"build/icons/icon.ico"},"nsis":{"oneClick":false,"allowToChangeInstallationDirectory":true}}}
-          '@ | Set-Content package.json
-          @'
+          set -e
+          mkdir -p www electron build/icons
+          cp tabacuba_interfaz_estable.html www/index.html
+          cat > package.json <<'EOF'
+          {
+            "name":"tabacuba","version":"1.0.0","private":true,
+            "main":"electron/main.cjs",
+            "scripts":{"win:build":"electron-builder --win nsis --x64"},
+            "devDependencies":{"electron":"^36.0.0","electron-builder":"^26.0.0"},
+            "build":{"appId":"com.tabacuba.express","productName":"TABACUBA",
+              "directories":{"output":"dist"},"files":["www/**/*","electron/**/*","package.json"],
+              "win":{"target":["nsis"],"icon":"build/icons/icon.ico"},
+              "nsis":{"oneClick":false,"allowToChangeInstallationDirectory":true}}
+          }
+          EOF
+          cat > electron/main.cjs <<'EOF'
           const {app,BrowserWindow}=require('electron');const path=require('path');
           function createWindow(){const w=new BrowserWindow({width:1280,height:850,minWidth:360,minHeight:600,autoHideMenuBar:true,webPreferences:{contextIsolation:true,nodeIntegration:false}});w.loadFile(path.join(__dirname,'..','www','index.html'));}
           app.whenReady().then(createWindow);app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});
-          '@ | Set-Content electron/main.cjs
+          EOF
           python -m pip install Pillow
-          @'
+          python - <<'PY'
           from PIL import Image,ImageDraw
           im=Image.new('RGB',(512,512),(17,74,27));d=ImageDraw.Draw(im)
           d.ellipse((105,45,407,445),fill=(250,249,235));d.line((256,85,256,420),fill=(17,74,27),width=18)
           d.arc((115,125,265,260),190,350,fill=(17,74,27),width=15);d.arc((245,170,395,300),190,350,fill=(17,74,27),width=15)
           d.arc((115,235,265,370),190,350,fill=(17,74,27),width=15);d.arc((245,280,395,410),190,350,fill=(17,74,27),width=15)
           d.rectangle((240,420,272,452),fill=(246,177,24));im.save('build/icons/icon.ico',sizes=[(256,256),(128,128),(64,64),(32,32)])
-          '@ | Set-Content generate_icon.py
-          python generate_icon.py
+          PY
           npm install --no-audit --no-fund
-      - name: Compilar instalador EXE
+      - name: Compilar instalador Windows EXE
         run: npm run win:build
       - uses: actions/upload-artifact@v4
         with:
