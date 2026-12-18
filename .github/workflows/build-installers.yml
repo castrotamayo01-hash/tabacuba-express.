@@ -16,6 +16,7 @@ permissions:
 
 jobs:
   android:
+    if: github.actor != 'github-actions[bot]'
     name: Android APK release
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -116,6 +117,7 @@ jobs:
           retention-days: 90
 
   windows:
+    if: github.actor != 'github-actions[bot]'
     name: Windows ${{ matrix.label }}
     runs-on: windows-latest
     timeout-minutes: 60
@@ -268,6 +270,7 @@ jobs:
           retention-days: 90
 
   package:
+    if: github.actor != 'github-actions[bot]'
     name: Integrar instaladores y verificar distribución
     runs-on: ubuntu-latest
     needs: [android, windows]
@@ -383,13 +386,15 @@ jobs:
           cp instaladores/android/*.sha256 entrega/TABACUBA-Android.sha256
           cd entrega
           sha256sum *.exe *.apk TABACUBA_Proyecto_GitHub_Instaladores.zip > CHECKSUMS-SHA256.txt
-      - name: Guardar HTML y ZIP en main
+      - name: Guardar HTML actualizado en main
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add tabacuba_interfaz_estable.html TABACUBA_Proyecto_GitHub_Instaladores.zip
+          # GitHub bloquea archivos individuales de más de 100 MB en Git.
+          # El ZIP de distribución se publica como activo de la Release.
+          git add tabacuba_interfaz_estable.html
           if ! git diff --cached --quiet; then
-            git commit -m "Publica instaladores Android y Windows x64 ARM64 x86"
+            git commit -m "Actualiza TABACUBA con Datos y copias"
             git push origin HEAD:main
           fi
       - name: Subir paquete de distribución
@@ -401,6 +406,7 @@ jobs:
           retention-days: 90
 
   release:
+    if: github.actor != 'github-actions[bot]'
     name: Publicar Android y Windows
     runs-on: ubuntu-latest
     needs: package
