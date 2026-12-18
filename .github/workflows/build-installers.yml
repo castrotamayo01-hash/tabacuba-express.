@@ -223,6 +223,7 @@ jobs:
           Push-Location $build
           try {
             python -m pip install --disable-pip-version-check Pillow
+            python generate_icon.py
             python add_data_backup_access.py
             Copy-Item tabacuba_interfaz_estable.html www\index.html
             $env:npm_config_arch = '${{ matrix.npm_arch }}'
@@ -232,8 +233,14 @@ jobs:
             if ($null -eq $installer) { throw 'Electron Builder no produjo el instalador EXE.' }
             $finalName = 'TABACUBA-Windows-__LABEL__.exe'
             Copy-Item $installer.FullName (Join-Path 'out' $finalName) -Force
-            $appExe = Join-Path $build 'dist\win-unpacked\TABACUBA.exe'
-            if (-not (Test-Path $appExe)) { throw 'No se encontró el ejecutable empaquetado.' }
+            $unpackedFolder = switch ('${{ matrix.arch }}') {
+              'x64' { 'win-unpacked' }
+              'arm64' { 'win-arm64-unpacked' }
+              'ia32' { 'win-ia32-unpacked' }
+              default { throw 'Arquitectura Windows no reconocida.' }
+            }
+            $appExe = Join-Path $build "dist\$unpackedFolder\TABACUBA.exe"
+            if (-not (Test-Path $appExe)) { throw "No se encontró el ejecutable empaquetado en $unpackedFolder." }
 
             @'
           import os, struct, sys
