@@ -56,12 +56,12 @@ new_f = '''        async function F() {
             f(!0), q(""), x("");
             try {
                 let v = await e.exportBackup();
-                let k = \`TABACUBA-respaldo-\${new Date().toISOString().slice(0, 10)}.json\`;
+                let k = "TABACUBA-respaldo-" + new Date().toISOString().slice(0, 10) + ".json";
                 if (typeof window.TabacubaNativeBackup?.save === "function") {
                     let ee = await window.TabacubaNativeBackup.save({ fileName: k, contents: JSON.stringify(v, null, 2) });
                     if (!ee || ee.saved !== !0)
                         throw new Error(ee?.cancelled ? "Se canceló el guardado del respaldo." : "El dispositivo no confirmó que el respaldo se guardó.");
-                    x(\`Respaldo guardado correctamente: \${ee.fileName || k}.\`);
+                    x("Respaldo guardado correctamente: " + (ee.fileName || k) + ".");
                 }
                 else if (Co()) {
                     if (!await su(v))
@@ -71,7 +71,7 @@ new_f = '''        async function F() {
                 else {
                     let ee = await lm(v, k);
                     if (ee.saved)
-                        x(\`Respaldo guardado correctamente: \${ee.fileName || k}.\`);
+                        x("Respaldo guardado correctamente: " + (ee.fileName || k) + ".");
                     else
                         x("Se solicitó la descarga del respaldo. Comprueba la notificación de descargas o la carpeta Descargas; el navegador no confirmó todavía que el archivo se guardara.");
                 }
