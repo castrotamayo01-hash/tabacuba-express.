@@ -29,6 +29,8 @@ jobs:
         run: python scripts/patch_native_backup_save.py
       - name: Proteger importación con copia previa confirmada
         run: python scripts/patch_backup_import_confirmation.py
+      - name: Mejorar lectura de JSON (BOM y archivos incompletos)
+        run: python scripts/patch_json_import_read.py
       - name: Configurar Node.js
         uses: actions/setup-node@v4
         with:
@@ -102,70 +104,237 @@ jobs:
           import com.getcapacitor.PluginMethod;
           import com.getcapacitor.annotation.ActivityCallback;
           import com.getcapacitor.annotation.CapacitorPlugin;
-          import java.io.IOException;
+          import org.json.JSONException;
+          import org.json.JSONObject;
+          import java.io.File;
+          import java.io.FileInputStream;
+          import java.io.FileOutputStream;
+          import java.io.InputStream;
           import java.io.OutputStream;
           import java.nio.charset.StandardCharsets;
+          import java.security.MessageDigest;
+          import java.util.UUID;
 
           @CapacitorPlugin(name = "NativeBackup")
           public class NativeBackupPlugin extends Plugin {
+              private static final int MAX_BYTES = 50 * 1024 * 1024;
+              private static final String CACHE_PREFIX = "tabacuba-backup-";
+
+              private File backupDirectory() throws Exception {
+                  File dir = new File(getContext().getCacheDir(), "tabacuba-backups");
+                  if (!dir.exists() && !dir.mkdirs()) {
+                      throw new Exception("No se pudo crear el almacenamiento temporal seguro.");
+                  }
+                  return dir;
+              }
+
+              private File stagedFile(String token) throws Exception {
+                  if (token == null || token.length() != 36) {
+                      throw new Exception("Identificador temporal inválido.");
+                  }
+                  UUID.fromString(token);
+                  File dir = backupDirectory();
+                  File file = new File(dir, CACHE_PREFIX + token + ".json");
+                  if (!file.getCanonicalFile().getParentFile().equals(dir.getCanonicalFile())) {
+                      throw new Exception("Ruta temporal no válida.");
+                  }
+                  return file;
+              }
+
+              private void removeOldStagingFiles(File dir) {
+                  File[] oldFiles = dir.listFiles();
+                  if (oldFiles == null) return;
+                  long cutoff = System.currentTimeMillis() - 24L * 60L * 60L * 1000L;
+                  for (File item : oldFiles) {
+                      if (item.isFile() && item.getName().startsWith(CACHE_PREFIX) && item.lastModified() < cutoff) {
+                          //noinspection ResultOfMethodCallIgnored
+                          item.delete();
+                      }
+                  }
+              }
+
               @PluginMethod
-              public void save(PluginCall call) {
-                  String fileName = call.getString("fileName");
+              public void stage(PluginCall call) {
                   String contents = call.getString("contents");
-                  if (fileName == null || fileName.trim().isEmpty() || contents == null) {
-                      call.reject("Faltan el nombre o el contenido del respaldo.", "INVALID_BACKUP");
+                  if (contents == null || contents.trim().isEmpty()) {
+                      call.reject("El contenido del respaldo está vacío.", "INVALID_BACKUP");
                       return;
                   }
-                  if (contents.getBytes(StandardCharsets.UTF_8).length > 50 * 1024 * 1024) {
-                      call.reject("El respaldo supera el límite de 50 MB.", "BACKUP_TOO_LARGE");
+                  byte[] bytes = contents.getBytes(StandardCharsets.UTF_8);
+                  if (bytes.length > MAX_BYTES) {
+                      call.reject("El respaldo supera el límite permitido de 50 MB.", "BACKUP_TOO_LARGE");
                       return;
                   }
-                  if (fileName.contains("/") || fileName.contains("\\") || fileName.length() > 160) {
-                      call.reject("El nombre del archivo no es válido.", "INVALID_FILE_NAME");
+                  try {
+                      new JSONObject(contents);
+                  } catch (JSONException error) {
+                      call.reject("El contenido generado no es JSON válido; no se abrió el selector de guardado.", "INVALID_BACKUP_JSON");
                       return;
                   }
+
+                  String token = UUID.randomUUID().toString();
+                  File part = null;
+                  try {
+                      File dir = backupDirectory();
+                      removeOldStagingFiles(dir);
+                      File target = stagedFile(token);
+                      part = new File(dir, target.getName() + ".part");
+                      try (FileOutputStream output = new FileOutputStream(part)) {
+                          output.write(bytes);
+                          output.flush();
+                          output.getFD().sync();
+                      }
+                      if (part.length() != bytes.length || !part.renameTo(target)) {
+                          throw new Exception("No se pudo completar el archivo temporal del respaldo.");
+                      }
+                      JSObject response = new JSObject();
+                      response.put("token", token);
+                      response.put("bytes", bytes.length);
+                      response.put("staged", true);
+                      call.resolve(response);
+                  } catch (Exception error) {
+                      if (part != null) {
+                          //noinspection ResultOfMethodCallIgnored
+                          part.delete();
+                      }
+                      call.reject("No se pudo preparar el respaldo: " + error.getMessage(), "BACKUP_STAGE_FAILED");
+                  }
+              }
+
+              @PluginMethod
+              public void saveStaged(PluginCall call) {
+                  String token = call.getString("token");
+                  String fileName = call.getString("fileName");
+                  try {
+                      File source = stagedFile(token);
+                      if (!source.isFile() || source.length() <= 0 || source.length() > MAX_BYTES) {
+                          throw new Exception("El respaldo temporal no existe o está incompleto. Vuelve a generar la copia.");
+                      }
+                      if (fileName == null || fileName.trim().isEmpty() || fileName.contains("/") || fileName.contains("\\") || fileName.length() > 160) {
+                          throw new Exception("El nombre del archivo no es válido.");
+                      }
+                  } catch (Exception error) {
+                      call.reject(error.getMessage(), "BACKUP_STAGE_NOT_FOUND");
+                      return;
+                  }
+
                   Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
                   intent.addCategory(Intent.CATEGORY_OPENABLE);
                   intent.setType("application/json");
                   intent.putExtra(Intent.EXTRA_TITLE, fileName);
-                  startActivityForResult(call, intent, "saveResult");
+                  startActivityForResult(call, intent, "saveStagedResult");
               }
 
               @ActivityCallback
-              private void saveResult(PluginCall call, ActivityResult result) {
+              private void saveStagedResult(PluginCall call, ActivityResult result) {
                   if (call == null) return;
-                  if (result == null || result.getResultCode() != Activity.RESULT_OK || result.getData() == null) {
+                  String token = call.getString("token");
+                  String fileName = call.getString("fileName");
+                  File source;
+                  try {
+                      source = stagedFile(token);
+                  } catch (Exception error) {
+                      call.reject("Se perdió la copia temporal al volver del selector: " + error.getMessage(), "BACKUP_STAGE_LOST");
+                      return;
+                  }
+
+                  if (result == null || result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) {
+                      //noinspection ResultOfMethodCallIgnored
+                      source.delete();
                       call.reject("Se canceló el guardado del respaldo.", "SAVE_CANCELLED");
                       return;
                   }
-                  Uri uri = result.getData().getData();
-                  String contents = call.getString("contents");
-                  String fileName = call.getString("fileName");
-                  if (uri == null || contents == null) {
-                      call.reject("Android no devolvió una ubicación de guardado válida.", "SAVE_FAILED");
-                      return;
-                  }
-                  try (OutputStream output = getContext().getContentResolver().openOutputStream(uri, "wt")) {
-                      if (output == null) throw new IOException("No se pudo abrir el archivo seleccionado.");
-                      byte[] bytes = contents.getBytes(StandardCharsets.UTF_8);
-                      output.write(bytes);
-                      output.flush();
+
+                  Uri destination = result.getData().getData();
+                  try {
+                      long written = 0;
+                      try (InputStream input = new FileInputStream(source);
+                           OutputStream output = getContext().getContentResolver().openOutputStream(destination, "wt")) {
+                          if (output == null) throw new Exception("Android no permitió abrir el archivo seleccionado.");
+                          byte[] buffer = new byte[64 * 1024];
+                          int count;
+                          while ((count = input.read(buffer)) != -1) {
+                              output.write(buffer, 0, count);
+                              written += count;
+                          }
+                          output.flush();
+                      }
+                      if (written != source.length()) {
+                          throw new Exception("La cantidad de bytes escritos no coincide con el respaldo original.");
+                      }
+
+                      byte[] expected = digestFile(source);
+                      byte[] actual = digestUri(destination);
+                      if (!MessageDigest.isEqual(expected, actual)) {
+                          throw new Exception("La comprobación del archivo guardado no coincide. No se confirmó el respaldo.");
+                      }
+
+                      JSObject response = new JSObject();
+                      response.put("saved", true);
+                      response.put("fileName", fileName);
+                      response.put("bytes", written);
+                      response.put("sha256", toHex(expected));
+                      response.put("uri", destination.toString());
+                      call.resolve(response);
                   } catch (Exception error) {
-                      call.reject("No se pudo escribir el respaldo: " + error.getMessage(), "SAVE_FAILED");
+                      call.reject("No se pudo guardar o verificar el respaldo: " + error.getMessage(), "SAVE_VERIFY_FAILED");
                       return;
+                  } finally {
+                      //noinspection ResultOfMethodCallIgnored
+                      source.delete();
                   }
-                  JSObject response = new JSObject();
-                  response.put("saved", true);
-                  response.put("fileName", fileName);
-                  response.put("uri", uri.toString());
-                  call.resolve(response);
+              }
+
+              private byte[] digestFile(File file) throws Exception {
+                  MessageDigest digest = MessageDigest.getInstance("SHA-256");
+                  try (InputStream input = new FileInputStream(file)) {
+                      byte[] buffer = new byte[64 * 1024];
+                      int count;
+                      while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count);
+                  }
+                  return digest.digest();
+              }
+
+              private byte[] digestUri(Uri uri) throws Exception {
+                  MessageDigest digest = MessageDigest.getInstance("SHA-256");
+                  try (InputStream input = getContext().getContentResolver().openInputStream(uri)) {
+                      if (input == null) throw new Exception("No se pudo volver a leer el archivo guardado.");
+                      byte[] buffer = new byte[64 * 1024];
+                      int count;
+                      while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count);
+                  }
+                  return digest.digest();
+              }
+
+              private String toHex(byte[] bytes) {
+                  StringBuilder result = new StringBuilder(bytes.length * 2);
+                  for (byte value : bytes) result.append(String.format("%02x", value));
+                  return result.toString();
               }
           }
           JAVA
           cat > native-backup-bridge.js <<'JS'
           import { registerPlugin } from '@capacitor/core';
+
           const NativeBackup = registerPlugin('NativeBackup');
-          window.TabacubaNativeBackup = NativeBackup;
+          window.TabacubaNativeBackup = {
+            async save(payload) {
+              if (!payload || typeof payload.contents !== 'string') {
+                throw new Error('El respaldo no contiene texto JSON.');
+              }
+              // Escribe primero en el almacenamiento privado de la app. La
+              // llamada que abre el selector SAF solo lleva el token pequeño,
+              // no varios megabytes serializados dentro del estado de Android.
+              const staged = await NativeBackup.stage({ contents: payload.contents });
+              if (!staged || staged.staged !== true || !staged.token) {
+                throw new Error('Android no pudo preparar el respaldo temporal.');
+              }
+              return NativeBackup.saveStaged({
+                token: staged.token,
+                fileName: payload.fileName
+              });
+            }
+          };
           JS
           npx esbuild native-backup-bridge.js --bundle --platform=browser --format=iife --outfile=www/native-backup-bridge.js
           python - <<'PY'
@@ -273,6 +442,9 @@ jobs:
           $importPatchUrl = 'https://api.github.com/repos/castrotamayo01-hash/tabacuba-express./contents/scripts/patch_backup_import_confirmation.py?ref=main'
           $importPatchResponse = Invoke-RestMethod -Uri $importPatchUrl -Headers $headers
           [System.IO.File]::WriteAllBytes((Join-Path $build 'patch_backup_import_confirmation.py'), [Convert]::FromBase64String(($importPatchResponse.content -replace '\s','')))
+          $jsonReadPatchUrl = 'https://api.github.com/repos/castrotamayo01-hash/tabacuba-express./contents/scripts/patch_json_import_read.py?ref=main'
+          $jsonReadPatchResponse = Invoke-RestMethod -Uri $jsonReadPatchUrl -Headers $headers
+          [System.IO.File]::WriteAllBytes((Join-Path $build 'patch_json_import_read.py'), [Convert]::FromBase64String(($jsonReadPatchResponse.content -replace '\s','')))
 
           @'
           {
@@ -382,6 +554,7 @@ jobs:
             python add_data_backup_access.py
             python patch_native_backup_save.py
             python patch_backup_import_confirmation.py
+            python patch_json_import_read.py
             Copy-Item tabacuba_interfaz_estable.html www\index.html
             $env:npm_config_arch = '${{ matrix.npm_arch }}'
             npm install --no-audit --no-fund
@@ -440,6 +613,8 @@ jobs:
         run: python scripts/patch_native_backup_save.py
       - name: Exigir copia previa confirmada antes de importar
         run: python scripts/patch_backup_import_confirmation.py
+      - name: Mejorar lectura de JSON y detectar archivos incompletos
+        run: python scripts/patch_json_import_read.py
       - name: Descargar APK Android
         uses: actions/download-artifact@v4
         with:
