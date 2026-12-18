@@ -174,6 +174,7 @@ jobs:
                       dst.writestr(item, src.read(item.filename))
           if embedded_html_updated == 0:
               raise SystemExit("No se encontró el HTML de TABACUBA dentro del ZIP original.")
+          with ZipFile(temp, "a", ZIP_DEFLATED) as dst:
               dst.write(apk, "Instaladores/Android/TABACUBA.apk")
               dst.write(exe, "Instaladores/Windows/TABACUBA-Instalador.exe")
           os.replace(temp, archive)
