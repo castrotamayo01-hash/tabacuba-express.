@@ -21,6 +21,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: tabacuba-src
+      - name: Activar exportación e importación de datos
+        run: python scripts/add_data_backup_access.py
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -78,7 +80,10 @@ jobs:
           New-Item -ItemType Directory -Force -Path "$build\www", "$build\electron", "$build\build\icons" | Out-Null
           $url = 'https://api.github.com/repos/castrotamayo01-hash/tabacuba-express./contents/tabacuba_interfaz_estable.html?ref=main'
           $source = Invoke-RestMethod -Uri $url -Headers @{ 'Accept' = 'application/vnd.github+json'; 'User-Agent' = 'TABACUBA-build' }
-          [System.IO.File]::WriteAllBytes((Join-Path $build 'www\index.html'), [Convert]::FromBase64String(($source.content -replace '\\s','')))
+          [System.IO.File]::WriteAllBytes((Join-Path $build 'tabacuba_interfaz_estable.html'), [Convert]::FromBase64String(($source.content -replace '\\s','')))
+          $patchUrl = 'https://api.github.com/repos/castrotamayo01-hash/tabacuba-express./contents/scripts/add_data_backup_access.py?ref=main'
+          $patch = Invoke-RestMethod -Uri $patchUrl -Headers @{ 'Accept' = 'application/vnd.github+json'; 'User-Agent' = 'TABACUBA-build' }
+          [System.IO.File]::WriteAllBytes((Join-Path $build 'add_data_backup_access.py'), [Convert]::FromBase64String(($patch.content -replace '\\s','')))
           @'
           {
             "name":"tabacuba","version":"1.0.0","private":true,
@@ -112,6 +117,8 @@ jobs:
           '@ | Set-Content -Path (Join-Path $build 'generate_icon.py') -Encoding utf8
           Push-Location $build
           try {
+            python add_data_backup_access.py
+            Copy-Item tabacuba_interfaz_estable.html www\index.html
             python -m pip install --disable-pip-version-check Pillow
             python generate_icon.py
             npm install --no-audit --no-fund
@@ -130,6 +137,8 @@ jobs:
     needs: [android, windows]
     steps:
       - uses: actions/checkout@v4
+      - name: Activar exportación e importación en el HTML principal
+        run: python scripts/add_data_backup_access.py
       - uses: actions/download-artifact@v4
         with:
           name: TABACUBA-Android
@@ -152,10 +161,19 @@ jobs:
               raise SystemExit("No se encontró el ZIP original del proyecto.")
           if apk is None or exe is None:
               raise SystemExit("No se encontraron los dos instaladores; no se modifica el ZIP.")
+          updated_html = Path("tabacuba_interfaz_estable.html").read_bytes()
+          embedded_html_updated = 0
           with ZipFile(archive, "r") as src, ZipFile(temp, "w", ZIP_DEFLATED) as dst:
               for item in src.infolist():
-                  if not item.filename.startswith("Instaladores/"):
+                  if item.filename.startswith("Instaladores/"):
+                      continue
+                  if item.filename.endswith("tabacuba_interfaz_estable.html"):
+                      dst.writestr(item, updated_html)
+                      embedded_html_updated += 1
+                  else:
                       dst.writestr(item, src.read(item.filename))
+          if embedded_html_updated == 0:
+              raise SystemExit("No se encontró el HTML de TABACUBA dentro del ZIP original.")
               dst.write(apk, "Instaladores/Android/TABACUBA.apk")
               dst.write(exe, "Instaladores/Windows/TABACUBA-Instalador.exe")
           os.replace(temp, archive)
@@ -174,8 +192,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add TABACUBA_Proyecto_GitHub_Instaladores.zip
-          git commit -m "Añade instaladores Android y Windows al ZIP"
+          git add tabacuba_interfaz_estable.html TABACUBA_Proyecto_GitHub_Instaladores.zip
+          git commit -m "Añade respaldo de datos e instaladores Android y Windows al ZIP"
           git push origin HEAD:main
       - name: Preparar entrega
         run: |
