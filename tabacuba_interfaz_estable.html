@@ -7742,7 +7742,50 @@ Las cantidades brutas/netas que no figuran en la fuente se conservan como texto 
     } } async function Te(C) { window.confirm(`\xBFEliminar el gasto \xAB${C.concept}\xBB?`) && (await t.deleteExpense(C.id), await F(), de("Gasto adicional eliminado."), D === C.id && (X(null), j({ concept: "", amount: "", unit: "", month: p, notes: "" }))); } return (0, b.jsxs)("div", { className: "monthly-page", children: [(0, b.jsx)("div", { className: "page-heading", children: (0, b.jsxs)("div", { children: [(0, b.jsx)("div", { className: "eyebrow", children: "PLANIFICACI\xD3N \xB7 CONSOLIDACI\xD3N \xB7 FASE 6" }), (0, b.jsx)("h1", { children: "Men\xFA mensual e historial" }), (0, b.jsx)("p", { children: "Consulta cronol\xF3gicamente los vales, cantidades, costes y gastos adicionales." })] }) }), oe && (0, b.jsx)("p", { className: "monthly-feedback", role: "status", children: oe }), Ce && (0, b.jsx)("p", { className: "monthly-error", role: "alert", children: Ce }), (0, b.jsxs)("section", { className: "surface monthly-filter-panel", children: [(0, b.jsxs)("div", { className: "monthly-filter-grid", children: [(0, b.jsxs)("label", { className: "form-field", children: [(0, b.jsx)("span", { children: "Mes de consulta" }), (0, b.jsx)("input", { type: "month", value: p, onChange: C => v(C.target.value) })] }), (0, b.jsxs)("label", { className: "form-field", children: [(0, b.jsx)("span", { children: "Fecha inicial" }), (0, b.jsx)("input", { type: "date", value: m, onChange: C => k(C.target.value, c) })] }), (0, b.jsxs)("label", { className: "form-field", children: [(0, b.jsx)("span", { children: "Fecha final" }), (0, b.jsx)("input", { type: "date", value: c, onChange: C => k(m, C.target.value) })] })] }), z && (0, b.jsxs)("p", { className: "monthly-warning", role: "status", children: [(0, b.jsx)(J, { name: "alert", size: 16 }), z] }), (0, b.jsxs)("div", { className: "monthly-quick-access", children: [(0, b.jsx)("strong", { children: "Meses con actividad" }), U.length ? U.map(C => (0, b.jsx)("button", { className: `button ${p === C ? "button--primary" : "button--secondary"}`, onClick: () => v(C), children: new Date(`${C}-02T12:00:00`).toLocaleDateString("es", { month: "long", year: "numeric" }) }, C)) : (0, b.jsx)("span", { className: "helper-text", children: "Todav\xEDa no hay meses con vales ni gastos." })] })] }), (0, b.jsxs)("section", { className: "monthly-stats-grid", children: [(0, b.jsxs)("article", { className: "stat-card", children: [(0, b.jsx)("span", { className: "stat-overline", children: "VALES DEL PER\xCDODO" }), (0, b.jsx)("div", { className: "stat-value", children: Z.voucherCount }), (0, b.jsx)("small", { children: "Registros encontrados" })] }), (0, b.jsxs)("article", { className: "stat-card", children: [(0, b.jsx)("span", { className: "stat-overline", children: "COSTO ESPERADO" }), (0, b.jsx)("div", { className: "monthly-stat-cost", children: Z.mixedVoucherCurrencies ? "Monedas mixtas" : Z.expectedCostComplete ? Tu(Z.expectedCost, Z.currencyCode ?? a) : "\u2014" }), (0, b.jsx)("small", { children: "Seg\xFAn instant\xE1neas hist\xF3ricas \xB7 precio opcional" })] }), (0, b.jsxs)("article", { className: "stat-card", children: [(0, b.jsx)("span", { className: "stat-overline", children: "COSTO REAL" }), (0, b.jsx)("div", { className: "monthly-stat-cost", children: Z.mixedVoucherCurrencies ? "Monedas mixtas" : Z.actualCostComplete ? Tu(Z.actualCost, Z.currencyCode ?? a) : "\u2014" }), (0, b.jsx)("small", { children: "Solo l\xEDneas con precio y cantidad real" })] }), (0, b.jsxs)("article", { className: "stat-card", children: [(0, b.jsx)("span", { className: "stat-overline", children: "VALES INCOMPLETOS" }), (0, b.jsx)("div", { className: "stat-value", children: Z.incompleteVoucherCount }), (0, b.jsx)("small", { children: "Faltan cantidades reales" })] }), (0, b.jsxs)("article", { className: "stat-card", children: [(0, b.jsx)("span", { className: "stat-overline", children: "DIFERENCIA TOTAL" }), (0, b.jsx)("div", { className: "monthly-stat-cost", children: wo(Z, C => Tu(C, Z.currencyCode ?? a)) }), (0, b.jsx)("small", { children: "Real \u2212 esperado (l\xEDneas con real)" })] })] }), (0, b.jsxs)("section", { className: "surface monthly-list-panel", children: [(0, b.jsxs)("div", { className: "surface-heading", children: [(0, b.jsxs)("div", { children: [(0, b.jsx)("span", { className: "eyebrow", children: "REGISTRO CRONOL\xD3GICO" }), (0, b.jsx)("h2", { children: "Vales del per\xEDodo" })] }), (0, b.jsxs)("span", { className: "date-chip", children: [m, " \u2014 ", c] })] }), P.length === 0 ? (0, b.jsx)("div", { className: "empty-state", children: "No hay vales guardados dentro de este rango." }) : (0, b.jsx)("div", { className: "monthly-voucher-list", children: P.map(C => (0, b.jsxs)("article", { className: "monthly-voucher", children: [(0, b.jsxs)("div", { className: "monthly-voucher-heading", children: [(0, b.jsxs)("div", { children: [(0, b.jsxs)("strong", { children: ["Vale ", C.number, "/", C.year] }), (0, b.jsxs)("p", { children: [new Date(`${C.date}T12:00:00`).toLocaleDateString("es", { weekday: "long", day: "2-digit", month: "long", year: "numeric" }), " \xB7 ", C.diners, " comensales \xB7 ", C.snapshot.menuName] }), (0, b.jsxs)("small", { children: ["Responsable: ", C.responsible] })] }), (0, b.jsxs)("div", { className: "monthly-voucher-actions", children: [(0, b.jsx)("button", { className: "button button--secondary", onClick: () => f(g === C.id ? null : C.id), children: g === C.id ? "Ocultar" : "Consultar" }), (0, b.jsxs)("button", { className: "button button--secondary", onClick: () => ee(C), children: [(0, b.jsx)(J, { name: "edit", size: 15 }), " Editar"] }), (0, b.jsx)("button", { className: "icon-button delete-button", "aria-label": `Eliminar vale ${C.number}`, onClick: () => { rt(C); }, children: (0, b.jsx)(J, { name: "trash" }) })] })] }), g === C.id && (0, b.jsxs)("div", { className: "monthly-voucher-detail", children: [(0, b.jsx)("h3", { children: "Ingredientes y cantidades conservadas" }), (0, b.jsx)("div", { className: "table-scroll", children: (0, b.jsxs)("table", { children: [(0, b.jsx)("thead", { children: (0, b.jsxs)("tr", { children: [(0, b.jsx)("th", { children: "Ingrediente" }), (0, b.jsx)("th", { children: "Esperada" }), (0, b.jsx)("th", { children: "Real" }), (0, b.jsx)("th", { children: "Diferencia" }), (0, b.jsx)("th", { children: "Responsable" })] }) }), (0, b.jsx)("tbody", { children: C.snapshot.ingredients.map(H => (0, b.jsxs)("tr", { children: [(0, b.jsx)("td", { children: H.name }), (0, b.jsxs)("td", { children: [ue(H.expectedQuantity), " ", H.unit] }), (0, b.jsxs)("td", { children: [ue(H.actualQuantity), " ", H.unit] }), (0, b.jsxs)("td", { children: [ue(H.variance), " ", H.unit] }), (0, b.jsx)("td", { children: C.responsible })] }, H.id)) })] }) }), (0, b.jsxs)("p", { children: [(0, b.jsx)("strong", { children: "Notas:" }), " ", C.notes || "Sin notas."] }), (0, b.jsxs)("p", { children: [(0, b.jsx)("strong", { children: "Men\xFA hist\xF3rico:" }), " ", C.snapshot.menuName] })] })] }, C.id)) })] }), y && (0, b.jsxs)("section", { className: "surface monthly-edit-panel", children: [(0, b.jsxs)("div", { className: "surface-heading", children: [(0, b.jsxs)("div", { children: [(0, b.jsx)("span", { className: "eyebrow", children: "EDICI\xD3N EXPL\xCDCITA" }), (0, b.jsxs)("h2", { children: ["Vale ", y.number, "/", y.year] }), (0, b.jsx)("p", { children: "Solo se modificar\xE1n cantidades reales y notas. La receta y los precios hist\xF3ricos se conservan." })] }), (0, b.jsx)("button", { className: "icon-button", "aria-label": "Cerrar edici\xF3n", onClick: () => x(null), children: (0, b.jsx)(J, { name: "close" }) })] }), (0, b.jsx)("div", { className: "table-scroll", children: (0, b.jsxs)("table", { children: [(0, b.jsx)("thead", { children: (0, b.jsxs)("tr", { children: [(0, b.jsx)("th", { children: "Ingrediente" }), (0, b.jsx)("th", { children: "Esperada" }), (0, b.jsx)("th", { children: "Cantidad real" }), (0, b.jsx)("th", { children: "Diferencia" })] }) }), (0, b.jsx)("tbody", { children: y.snapshot.ingredients.map(C => { let H = L[C.id] ?? null; return (0, b.jsxs)("tr", { children: [(0, b.jsxs)("td", { children: [C.name, " ", (0, b.jsx)("small", { children: C.unit })] }), (0, b.jsx)("td", { children: ue(C.expectedQuantity) }), (0, b.jsx)("td", { children: (0, b.jsx)("input", { "aria-label": `Cantidad real ${C.name}`, type: "number", min: "0", step: "any", value: H ?? "", onChange: Ne => q(Kt => ({ ...Kt, [C.id]: Ne.target.value === "" ? null : Number(Ne.target.value) })) }) }), (0, b.jsx)("td", { children: ue(C.expectedQuantity == null || H == null ? null : H - C.expectedQuantity) })] }, C.id); }) })] }) }), (0, b.jsxs)("label", { className: "form-field", children: [(0, b.jsx)("span", { children: "Notas" }), (0, b.jsx)("textarea", { rows: 3, value: M, onChange: C => V(C.target.value) })] }), (0, b.jsxs)("div", { className: "recipe-form-actions", children: [(0, b.jsx)("button", { className: "button button--secondary", onClick: () => x(null), children: "Cancelar" }), (0, b.jsx)("button", { className: "button button--primary", onClick: () => { We(); }, children: "Guardar cambios expl\xEDcitos" })] })] }), (0, b.jsxs)("section", { className: "surface monthly-expense-panel", children: [(0, b.jsxs)("div", { className: "surface-heading", children: [(0, b.jsxs)("div", { children: [(0, b.jsx)("span", { className: "eyebrow", children: "COSTOS ADICIONALES" }), (0, b.jsx)("h2", { children: "Gastos del per\xEDodo" })] }), (0, b.jsx)("strong", { children: Z.expensesMixedUnits ? "Unidades mixtas" : `${ue(Z.expensesTotal)}${Z.expensesUnit ? ` ${Z.expensesUnit}` : ""}` })] }), (0, b.jsxs)("form", { className: "monthly-expense-form", onSubmit: K, children: [(0, b.jsxs)("label", { className: "form-field", children: [(0, b.jsx)("span", { children: "Concepto *" }), (0, b.jsx)("input", { value: O.concept, onChange: C => j(H => ({ ...H, concept: C.target.value })), placeholder: "Transporte, energ\xEDa, limpieza\u2026", required: !0 })] }), (0, b.jsxs)("label", { className: "form-field", children: [(0, b.jsx)("span", { children: "Cantidad *" }), (0, b.jsx)("input", { type: "number", min: "0", step: "any", value: O.amount, onChange: C => j(H => ({ ...H, amount: C.target.value })), required: !0 })] }), (0, b.jsxs)("label", { className: "form-field", children: [(0, b.jsx)("span", { children: "Unidad / moneda" }), (0, b.jsx)("input", { value: O.unit, onChange: C => j(H => ({ ...H, unit: C.target.value })), placeholder: a })] }), (0, b.jsxs)("label", { className: "form-field", children: [(0, b.jsx)("span", { children: "Mes *" }), (0, b.jsx)("input", { type: "month", value: O.month, onChange: C => j(H => ({ ...H, month: C.target.value })), required: !0 })] }), (0, b.jsxs)("label", { className: "form-field form-field--wide", children: [(0, b.jsx)("span", { children: "Notas" }), (0, b.jsx)("input", { value: O.notes, onChange: C => j(H => ({ ...H, notes: C.target.value })) })] }), (0, b.jsxs)("div", { className: "monthly-expense-form-actions", children: [(0, b.jsx)("button", { type: "button", className: "button button--secondary", onClick: () => { X(null), j({ concept: "", amount: "", unit: "", month: p, notes: "" }); }, children: "Limpiar" }), (0, b.jsx)("button", { className: "button button--primary", children: D ? "Actualizar gasto" : "Agregar gasto" })] })] }), Y.length ? (0, b.jsx)("div", { className: "monthly-expense-list", children: Y.map(C => (0, b.jsxs)("article", { children: [(0, b.jsxs)("div", { children: [(0, b.jsx)("strong", { children: C.concept }), (0, b.jsxs)("p", { children: [C.month, " \xB7 ", ue(C.amount), " ", C.unit && `\xB7 ${C.unit}`] }), C.notes && (0, b.jsx)("small", { children: C.notes })] }), (0, b.jsxs)("div", { className: "monthly-voucher-actions", children: [(0, b.jsx)("button", { className: "button button--secondary", onClick: () => w(C), children: "Editar" }), (0, b.jsx)("button", { className: "icon-button delete-button", "aria-label": `Eliminar gasto ${C.concept}`, onClick: () => { Te(C); }, children: (0, b.jsx)(J, { name: "trash" }) })] })] }, C.id)) }) : (0, b.jsx)("p", { className: "empty-state", children: "No hay gastos adicionales en el per\xEDodo seleccionado." })] }), (0, b.jsxs)("section", { className: "surface monthly-consolidation-panel", children: [(0, b.jsx)("div", { className: "surface-heading", children: (0, b.jsxs)("div", { children: [(0, b.jsx)("span", { className: "eyebrow", children: "CONSOLIDACI\xD3N" }), (0, b.jsx)("h2", { children: "Cantidades por ingrediente" })] }) }), (0, b.jsx)("div", { className: "table-scroll", children: (0, b.jsxs)("table", { children: [(0, b.jsx)("thead", { children: (0, b.jsxs)("tr", { children: [(0, b.jsx)("th", { children: "Ingrediente" }), (0, b.jsx)("th", { children: "Unidad" }), (0, b.jsx)("th", { children: "Total esperado" }), (0, b.jsx)("th", { children: "Total real" }), (0, b.jsx)("th", { children: "Diferencia" })] }) }), (0, b.jsx)("tbody", { children: Z.expectedIngredientTotals.map(C => { let H = Z.actualIngredientTotals.find(Kt => Kt.key === C.key), Ne = Z.differenceTotals.find(Kt => Kt.key === C.key); return (0, b.jsxs)("tr", { children: [(0, b.jsx)("td", { children: C.name }), (0, b.jsx)("td", { children: C.unit }), (0, b.jsx)("td", { children: C.hasExpected ? ue(C.expectedQuantity) : "Incompleto" }), (0, b.jsxs)("td", { children: [H ? ue(H.actualQuantity) : "\u2014", H && !H.hasActual ? " (parcial)" : ""] }), (0, b.jsx)("td", { children: Ne ? `${Ne.difference > 0 ? "+" : ""}${ue(Ne.difference)}` : "\u2014" })] }, C.key); }) })] }) }), (0, b.jsx)("p", { className: "helper-text", children: "Las cantidades se agrupan por nombre y unidad tal como aparecen en las instant\xE1neas hist\xF3ricas. Unidades diferentes no se convierten autom\xE1ticamente." })] })] }); }
     var $e = re(Ct(), 1);
     var Q = re(ze(), 1), rm = { showData: !0, ingredients: !0, quantities: !0, differences: !0, prices: !1, costs: !0, notes: !0, totals: !0 }, Oh = { voucher: { ...rm }, monthly: { ...rm }, updatedAt: new Date().toISOString() }, nt = (e, t = "CUP") => e == null ? "\u2014" : new Intl.NumberFormat("es", { style: "currency", currency: t }).format(e), jh = () => { let e = new Date; return `${e.getFullYear()}-${String(e.getMonth() + 1).padStart(2, "0")}`; };
-    function lm(e, t) { let a = new Blob([JSON.stringify(e, null, 2)], { type: "application/json;charset=utf-8" }), n = URL.createObjectURL(a), i = document.createElement("a"); i.href = n, i.download = t, i.click(), window.setTimeout(() => URL.revokeObjectURL(n), 1500); }
+    async function lm(e, t) {
+        let a = JSON.stringify(e, null, 2);
+        if (typeof window.showSaveFilePicker === "function") {
+            let n = await window.showSaveFilePicker({
+                suggestedName: t,
+                types: [{ description: "Respaldo TABACUBA JSON", accept: { "application/json": [".json"] } }]
+            });
+            let i = await n.createWritable();
+            try {
+                await i.write(new Blob([a], { type: "application/json;charset=utf-8" }));
+                await i.close();
+            }
+            catch (o) {
+                try { await i.abort(); } catch {}
+                throw o;
+            }
+            return { saved: !0, fileName: t, method: "file-picker" };
+        }
+        let r = new Blob([a], { type: "application/json;charset=utf-8" });
+        let l = URL.createObjectURL(r), p = document.createElement("a");
+        p.href = l, p.download = t, p.style.display = "none";
+        document.body.appendChild(p);
+        p.click();
+        p.remove();
+        window.setTimeout(() => URL.revokeObjectURL(l), 10000);
+        return { saved: !1, pendingDownload: !0, fileName: t };
+    }
+    async function saveBackupFile(e, t) {
+        if (typeof window.TabacubaNativeBackup?.save === "function") {
+            let a = await window.TabacubaNativeBackup.save({ fileName: t, contents: JSON.stringify(e, null, 2) });
+            if (!a || a.saved !== !0)
+                throw new Error(a?.cancelled ? "Se canceló el guardado de la copia previa." : "No se confirmó el guardado de la copia previa.");
+            return { saved: !0, fileName: a.fileName || t };
+        }
+        if (Co()) {
+            if (!await su(e))
+                throw new Error("El diálogo nativo no confirmó el guardado de la copia previa.");
+            return { saved: !0, fileName: t };
+        }
+        let a = await lm(e, t);
+        if (!a.saved)
+            throw new Error("No se pudo confirmar la descarga de la copia previa. La importación se canceló para proteger tus datos.");
+        return a;
+    }
     function cm(e, t) {
         let a = [`TABACUBA \xB7 VALE ${e.number}/${e.year}`];
         if (t.showData && a.push(`Fecha: ${e.date}`, `Comensales: ${e.diners}`, `Responsable: ${e.responsible}`, `Men\xFA: ${e.snapshot.menuName}`), t.ingredients) {
@@ -7785,19 +7828,37 @@ Las cantidades brutas/netas que no figuran en la fuente se conservan como texto 
 `), k = new Blob([companyName ? `${companyName}\nTABACUBA\n\n${v}` : v], { type: "text/plain;charset=utf-8" }), ee = URL.createObjectURL(k), We = document.createElement("a");
             We.href = ee, We.download = c === "voucher" ? `vale-${O?.number ?? "tabacuba"}.txt` : `registro-mensual-${m}.txt`, We.click(), window.setTimeout(() => URL.revokeObjectURL(ee), 1500);
         }
-        async function F() { try {
-            let v = await e.exportBackup();
-            if (Co()) {
-                if (!await su(v))
-                    return;
-                x("Respaldo guardado mediante el di\xE1logo nativo.");
+        async function F() {
+            f(!0), q(""), x("");
+            try {
+                let v = await e.exportBackup();
+                let k = "TABACUBA-respaldo-" + new Date().toISOString().slice(0, 10) + ".json";
+                if (typeof window.TabacubaNativeBackup?.save === "function") {
+                    let ee = await window.TabacubaNativeBackup.save({ fileName: k, contents: JSON.stringify(v, null, 2) });
+                    if (!ee || ee.saved !== !0)
+                        throw new Error(ee?.cancelled ? "Se canceló el guardado del respaldo." : "El dispositivo no confirmó que el respaldo se guardó.");
+                    x("Respaldo guardado correctamente: " + (ee.fileName || k) + ".");
+                }
+                else if (Co()) {
+                    if (!await su(v))
+                        throw new Error("El diálogo nativo no confirmó el guardado del respaldo.");
+                    x("Respaldo guardado mediante el diálogo nativo.");
+                }
+                else {
+                    let ee = await lm(v, k);
+                    if (ee.saved)
+                        x("Respaldo guardado correctamente: " + (ee.fileName || k) + ".");
+                    else
+                        x("Se solicitó la descarga del respaldo. Comprueba la notificación de descargas o la carpeta Descargas; el navegador no confirmó todavía que el archivo se guardara.");
+                }
             }
-            else
-                lm(v, `TABACUBA-respaldo-${new Date().toISOString().slice(0, 10)}.json`), x("Respaldo JSON completo preparado para descargar.");
+            catch (v) {
+                q(v instanceof Error ? v.message : "No se pudo guardar el respaldo.");
+            }
+            finally {
+                f(!1);
+            }
         }
-        catch (v) {
-            q(v instanceof Error ? v.message : "No se pudo generar el respaldo.");
-        } }
         async function P() { f(!0), q(""), x(""); try {
             let v = await _f();
             if (!v || z === "replace" && !window.confirm("El modo reemplazo sustituir\xE1 todos los datos locales incluidos en el respaldo. \xBFDeseas continuar?"))
@@ -7823,9 +7884,9 @@ Las cantidades brutas/netas que no figuran en la fuente se conservan como texto 
                 if (z === "replace" && !window.confirm("El modo reemplazo sustituir\xE1 todos los datos locales incluidos en el respaldo. \xBFDeseas continuar?"))
                     return;
                 let We = await e.exportBackup();
-                lm(We, `TABACUBA-respaldo-previo-${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
+                let backupName = `TABACUBA-respaldo-previo-${new Date().toISOString().replace(/[:.]/g, "-")}.json`; let backupResult = await saveBackupFile(We, backupName);
                 let rt = await e.importBackup(ee, z);
-                await a(), await oe(), x(`Importaci\xF3n ${rt.mode === "merge" ? "combinada" : "reemplazada"} correctamente. Registros incorporados: ${rt.inserted}. Conflictos omitidos: ${rt.skipped}. Se descarg\xF3 una copia previa.`);
+                await a(), await oe(), x(`Importaci\xF3n ${rt.mode === "merge" ? "combinada" : "reemplazada"} correctamente. Registros incorporados: ${rt.inserted}. Conflictos omitidos: ${rt.skipped}. Copia previa guardada: ${backupResult.fileName || backupName}.`);
             }
             catch (ee) {
                 q(ee instanceof Error ? ee.message : "La importaci\xF3n fall\xF3; los datos anteriores se conservaron.");
