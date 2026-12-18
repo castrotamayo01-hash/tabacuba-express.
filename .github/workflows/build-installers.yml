@@ -25,6 +25,8 @@ jobs:
         uses: actions/checkout@v4
       - name: Aplicar acceso a Datos y copias
         run: python scripts/add_data_backup_access.py
+      - name: Corregir guardado de respaldos en Android
+        run: python scripts/patch_native_backup_save.py
       - name: Configurar Node.js
         uses: actions/setup-node@v4
         with:
@@ -55,7 +57,8 @@ jobs:
               "@capacitor/core": "7.6.11"
             },
             "devDependencies": {
-              "@capacitor/cli": "7.6.11"
+              "@capacitor/cli": "7.6.11",
+              "esbuild": "0.25.5"
             }
           }
           EOF
@@ -69,6 +72,112 @@ jobs:
           EOF
           npm install --no-audit --no-fund
           npx cap add android
+          mkdir -p android/app/src/main/java/com/tabacuba/express
+          cat > android/app/src/main/java/com/tabacuba/express/MainActivity.java <<'JAVA'
+          package com.tabacuba.express;
+
+          import android.os.Bundle;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  registerPlugin(NativeBackupPlugin.class);
+                  super.onCreate(savedInstanceState);
+              }
+          }
+          JAVA
+          cat > android/app/src/main/java/com/tabacuba/express/NativeBackupPlugin.java <<'JAVA'
+          package com.tabacuba.express;
+
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.net.Uri;
+          import androidx.activity.result.ActivityResult;
+          import com.getcapacitor.JSObject;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.ActivityCallback;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+          import java.io.IOException;
+          import java.io.OutputStream;
+          import java.nio.charset.StandardCharsets;
+
+          @CapacitorPlugin(name = "NativeBackup")
+          public class NativeBackupPlugin extends Plugin {
+              @PluginMethod
+              public void save(PluginCall call) {
+                  String fileName = call.getString("fileName");
+                  String contents = call.getString("contents");
+                  if (fileName == null || fileName.trim().isEmpty() || contents == null) {
+                      call.reject("Faltan el nombre o el contenido del respaldo.", "INVALID_BACKUP");
+                      return;
+                  }
+                  if (contents.getBytes(StandardCharsets.UTF_8).length > 50 * 1024 * 1024) {
+                      call.reject("El respaldo supera el límite de 50 MB.", "BACKUP_TOO_LARGE");
+                      return;
+                  }
+                  if (fileName.contains("/") || fileName.contains("\\") || fileName.length() > 160) {
+                      call.reject("El nombre del archivo no es válido.", "INVALID_FILE_NAME");
+                      return;
+                  }
+                  Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                  intent.addCategory(Intent.CATEGORY_OPENABLE);
+                  intent.setType("application/json");
+                  intent.putExtra(Intent.EXTRA_TITLE, fileName);
+                  startActivityForResult(call, intent, "saveResult");
+              }
+
+              @ActivityCallback
+              private void saveResult(PluginCall call, ActivityResult result) {
+                  if (call == null) return;
+                  if (result == null || result.getResultCode() != Activity.RESULT_OK || result.getData() == null) {
+                      call.reject("Se canceló el guardado del respaldo.", "SAVE_CANCELLED");
+                      return;
+                  }
+                  Uri uri = result.getData().getData();
+                  String contents = call.getString("contents");
+                  String fileName = call.getString("fileName");
+                  if (uri == null || contents == null) {
+                      call.reject("Android no devolvió una ubicación de guardado válida.", "SAVE_FAILED");
+                      return;
+                  }
+                  try (OutputStream output = getContext().getContentResolver().openOutputStream(uri, "wt")) {
+                      if (output == null) throw new IOException("No se pudo abrir el archivo seleccionado.");
+                      byte[] bytes = contents.getBytes(StandardCharsets.UTF_8);
+                      output.write(bytes);
+                      output.flush();
+                  } catch (Exception error) {
+                      call.reject("No se pudo escribir el respaldo: " + error.getMessage(), "SAVE_FAILED");
+                      return;
+                  }
+                  JSObject response = new JSObject();
+                  response.put("saved", true);
+                  response.put("fileName", fileName);
+                  response.put("uri", uri.toString());
+                  call.resolve(response);
+              }
+          }
+          JAVA
+          cat > native-backup-bridge.js <<'JS'
+          import { registerPlugin } from '@capacitor/core';
+          const NativeBackup = registerPlugin('NativeBackup');
+          window.TabacubaNativeBackup = NativeBackup;
+          JS
+          npx esbuild native-backup-bridge.js --bundle --platform=browser --format=iife --outfile=www/native-backup-bridge.js
+          python - <<'PY'
+          from pathlib import Path
+          p = Path("www/index.html")
+          html = p.read_text(encoding="utf-8")
+          tag = '<script src="./native-backup-bridge.js"></script>'
+          if tag not in html:
+              pos = html.lower().find("</head>")
+              if pos < 0:
+                  raise SystemExit("No se encontró </head> en el HTML de TABACUBA.")
+              html = html[:pos] + tag + "\n" + html[pos:]
+              p.write_text(html, encoding="utf-8")
+          PY
           npx cap sync android
       - name: Versionar y preparar firma de instalación directa
         env:
@@ -156,6 +265,9 @@ jobs:
           $patchUrl = 'https://api.github.com/repos/castrotamayo01-hash/tabacuba-express./contents/scripts/add_data_backup_access.py?ref=main'
           $patchResponse = Invoke-RestMethod -Uri $patchUrl -Headers $headers
           [System.IO.File]::WriteAllBytes((Join-Path $build 'add_data_backup_access.py'), [Convert]::FromBase64String(($patchResponse.content -replace '\s','')))
+          $nativePatchUrl = 'https://api.github.com/repos/castrotamayo01-hash/tabacuba-express./contents/scripts/patch_native_backup_save.py?ref=main'
+          $nativePatchResponse = Invoke-RestMethod -Uri $nativePatchUrl -Headers $headers
+          [System.IO.File]::WriteAllBytes((Join-Path $build 'patch_native_backup_save.py'), [Convert]::FromBase64String(($nativePatchResponse.content -replace '\s','')))
 
           @'
           {
@@ -192,19 +304,55 @@ jobs:
           '@ | Set-Content -Path (Join-Path $build 'package.json') -Encoding utf8
 
           @'
-          const { app, BrowserWindow } = require('electron');
+          const { app, BrowserWindow, ipcMain, dialog } = require('electron');
           const path = require('path');
+          const fs = require('fs');
+
+          ipcMain.handle('tabacuba:save-backup', async (event, payload) => {
+            if (!payload || typeof payload.contents !== 'string' || Buffer.byteLength(payload.contents, 'utf8') > 50 * 1024 * 1024) {
+              throw new Error('El respaldo no es válido o supera los 50 MB.');
+            }
+            const suggestedName = path.basename(String(payload.fileName || 'TABACUBA-respaldo.json')).replace(/[^a-zA-Z0-9._-]/g, '_');
+            const owner = BrowserWindow.fromWebContents(event.sender);
+            const options = {
+              title: 'Guardar respaldo de TABACUBA',
+              defaultPath: path.join(app.getPath('documents'), suggestedName),
+              buttonLabel: 'Guardar respaldo',
+              filters: [{ name: 'Respaldo JSON', extensions: ['json'] }]
+            };
+            const result = owner ? await dialog.showSaveDialog(owner, options) : await dialog.showSaveDialog(options);
+            if (result.canceled || !result.filePath) return { saved: false, cancelled: true };
+            await fs.promises.writeFile(result.filePath, payload.contents, { encoding: 'utf8', flag: 'w' });
+            const stat = await fs.promises.stat(result.filePath);
+            if (stat.size !== Buffer.byteLength(payload.contents, 'utf8')) {
+              throw new Error('La comprobación del tamaño del respaldo no coincide.');
+            }
+            return { saved: true, fileName: path.basename(result.filePath), path: result.filePath, size: stat.size };
+          });
+
           function createWindow() {
             const window = new BrowserWindow({
               width: 1280, height: 850, minWidth: 360, minHeight: 600,
               autoHideMenuBar: true, backgroundColor: '#F5F3EC',
-              webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true }
+              webPreferences: {
+                contextIsolation: true,
+                nodeIntegration: false,
+                sandbox: true,
+                preload: path.join(__dirname, 'preload.cjs')
+              }
             });
             window.loadFile(path.join(__dirname, '..', 'www', 'index.html'));
           }
           app.whenReady().then(createWindow);
           app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
           '@ | Set-Content -Path (Join-Path $build 'electron\main.cjs') -Encoding utf8
+
+          @'
+          const { contextBridge, ipcRenderer } = require('electron');
+          contextBridge.exposeInMainWorld('TabacubaNativeBackup', {
+            save: (payload) => ipcRenderer.invoke('tabacuba:save-backup', payload)
+          });
+          '@ | Set-Content -Path (Join-Path $build 'electron\preload.cjs') -Encoding utf8
 
           @'
           from PIL import Image, ImageDraw
@@ -227,6 +375,7 @@ jobs:
             python -m pip install --disable-pip-version-check Pillow
             python generate_icon.py
             python add_data_backup_access.py
+            python patch_native_backup_save.py
             Copy-Item tabacuba_interfaz_estable.html www\index.html
             $env:npm_config_arch = '${{ matrix.npm_arch }}'
             npm install --no-audit --no-fund
@@ -281,6 +430,8 @@ jobs:
         uses: actions/checkout@v4
       - name: Activar Datos y copias
         run: python scripts/add_data_backup_access.py
+      - name: Corregir guardado confirmado del respaldo JSON
+        run: python scripts/patch_native_backup_save.py
       - name: Descargar APK Android
         uses: actions/download-artifact@v4
         with:
@@ -425,6 +576,7 @@ jobs:
           name: TABACUBA v1.0.${{ github.run_number }} - Android y Windows
           body: |
             Instaladores construidos desde el HTML estable de TABACUBA.
+            El guardado de respaldos JSON utiliza el selector nativo de archivos en Android y el diálogo Guardar como en Windows.
 
             ANDROID
             - APK release para instalación directa, firmado con clave de prueba del runner.
