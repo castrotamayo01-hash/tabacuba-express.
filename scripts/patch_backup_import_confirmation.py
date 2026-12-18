@@ -31,8 +31,8 @@ if "async function saveBackupFile(e, t)" not in html:
         raise SystemExit("No se pudo localizar el punto de inserción del guardado confirmado.")
     html = html.replace(marker, helper + marker, 1)
 
-old_call = 'lm(We, \`TABACUBA-respaldo-previo-\${new Date().toISOString().replace(/[:.]/g, "-")}.json\`);'
-new_call = 'let backupName = \`TABACUBA-respaldo-previo-\${new Date().toISOString().replace(/[:.]/g, "-")}.json\`; let backupResult = await saveBackupFile(We, backupName);'
+old_call = 'lm(We, `TABACUBA-respaldo-previo-${new Date().toISOString().replace(/[:.]/g, "-")}.json`);'
+new_call = 'let backupName = `TABACUBA-respaldo-previo-${new Date().toISOString().replace(/[:.]/g, "-")}.json`; let backupResult = await saveBackupFile(We, backupName);'
 if new_call not in html:
     count = html.count(old_call)
     if count != 1:
@@ -40,7 +40,7 @@ if new_call not in html:
     html = html.replace(old_call, new_call, 1)
 
 old_message = 'Se descargó una copia previa.'
-new_message = 'Copia previa guardada: \${backupResult.fileName || backupName}.'
+new_message = 'Copia previa guardada: ${backupResult.fileName || backupName}.'
 if new_message not in html:
     if html.count(old_message) != 1:
         raise SystemExit("No se pudo actualizar el mensaje de confirmación de la copia previa.")
