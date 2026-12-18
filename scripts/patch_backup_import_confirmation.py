@@ -39,7 +39,7 @@ if new_call not in html:
         raise SystemExit(f"No se pudo proteger la importación: referencia a copia previa encontrada {count} veces.")
     html = html.replace(old_call, new_call, 1)
 
-old_messages = ['Se descargó una copia previa.', r'Se descarg\\xF3 una copia previa.']
+old_messages = ['Se descargó una copia previa.', r'Se descarg\xF3 una copia previa.']
 new_message = 'Copia previa guardada: ${backupResult.fileName || backupName}.'
 if new_message not in html:
     matches = [candidate for candidate in old_messages if html.count(candidate)]
