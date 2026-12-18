@@ -27,6 +27,8 @@ jobs:
         run: python scripts/add_data_backup_access.py
       - name: Corregir guardado de respaldos en Android
         run: python scripts/patch_native_backup_save.py
+      - name: Proteger importación con copia previa confirmada
+        run: python scripts/patch_backup_import_confirmation.py
       - name: Configurar Node.js
         uses: actions/setup-node@v4
         with:
@@ -268,6 +270,9 @@ jobs:
           $nativePatchUrl = 'https://api.github.com/repos/castrotamayo01-hash/tabacuba-express./contents/scripts/patch_native_backup_save.py?ref=main'
           $nativePatchResponse = Invoke-RestMethod -Uri $nativePatchUrl -Headers $headers
           [System.IO.File]::WriteAllBytes((Join-Path $build 'patch_native_backup_save.py'), [Convert]::FromBase64String(($nativePatchResponse.content -replace '\s','')))
+          $importPatchUrl = 'https://api.github.com/repos/castrotamayo01-hash/tabacuba-express./contents/scripts/patch_backup_import_confirmation.py?ref=main'
+          $importPatchResponse = Invoke-RestMethod -Uri $importPatchUrl -Headers $headers
+          [System.IO.File]::WriteAllBytes((Join-Path $build 'patch_backup_import_confirmation.py'), [Convert]::FromBase64String(($importPatchResponse.content -replace '\s','')))
 
           @'
           {
@@ -376,6 +381,7 @@ jobs:
             python generate_icon.py
             python add_data_backup_access.py
             python patch_native_backup_save.py
+            python patch_backup_import_confirmation.py
             Copy-Item tabacuba_interfaz_estable.html www\index.html
             $env:npm_config_arch = '${{ matrix.npm_arch }}'
             npm install --no-audit --no-fund
@@ -432,6 +438,8 @@ jobs:
         run: python scripts/add_data_backup_access.py
       - name: Corregir guardado confirmado del respaldo JSON
         run: python scripts/patch_native_backup_save.py
+      - name: Exigir copia previa confirmada antes de importar
+        run: python scripts/patch_backup_import_confirmation.py
       - name: Descargar APK Android
         uses: actions/download-artifact@v4
         with:
