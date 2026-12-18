@@ -37,7 +37,7 @@ if backup_token not in html:
     raise SystemExit("No se encontró el panel de respaldo JSON.")
 backup_start = html.index(backup_token)
 fn_end = html.index("\n    function Ph(", backup_start)
-if backup_start < html.index('(0, Q.jsxs)("section", { className: "surface print-controls no-print"', html.index("function Su({ phase67Repository"))):
+if backup_start < html.index('(0, Q.jsxs)("section", { className: "surface print-controls no-print"', html.index("function Su({ phase67Repository")):
     # Panel already placed above print tools.
     path.write_text(html, encoding="utf-8")
     print("Datos y copias ya estaba actualizado.")
