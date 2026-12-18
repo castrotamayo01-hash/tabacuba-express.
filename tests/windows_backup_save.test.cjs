@@ -165,3 +165,15 @@ test('propaga fallo de escritura y no informa éxito', async (t) => {
     /simulated disk write error/
   );
 });
+
+test('la aplicación Electron conecta el botón de respaldo con el handler probado', () => {
+  const mainScript = fs.readFileSync(path.resolve(__dirname, '../electron/main.cjs'), 'utf8');
+  const preloadScript = fs.readFileSync(path.resolve(__dirname, '../electron/preload.cjs'), 'utf8');
+  const htmlScript = fs.readFileSync(path.resolve(__dirname, '../www/index.html'), 'utf8');
+
+  assert.match(mainScript, /registerBackupSave\s*\(\s*\{\s*ipcMain,\s*dialog,\s*BrowserWindow,\s*app,\s*fs,\s*path\s*\}\s*\)/);
+  assert.match(preloadScript, /exposeInMainWorld\s*\(\s*['"]TabacubaNativeBackup['"]/);
+  assert.match(preloadScript, /invoke\s*\(\s*['"]tabacuba:save-backup['"]/);
+  assert.match(htmlScript, /TabacubaNativeBackup/);
+  assert.match(htmlScript, /saveBackupFile/);
+});
