@@ -1,4 +1,4 @@
-name: TABACUBA - Instaladores Android y Windows
+name: TABACUBA - Instaladores Android y Windows multi-arquitectura
 
 on:
   push:
@@ -7,26 +7,29 @@ on:
       - '**.zip'
   workflow_dispatch:
 
+concurrency:
+  group: tabacuba-installers-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   android:
-    name: Android APK
+    name: Android APK release
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: tabacuba-src
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-        with:
-          path: tabacuba-src
-      - name: Activar exportación e importación de datos
+      - name: Obtener código
+        uses: actions/checkout@v4
+      - name: Aplicar acceso a Datos y copias
         run: python scripts/add_data_backup_access.py
-      - uses: actions/setup-node@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
         with:
-          node-version: 22
-      - uses: actions/setup-java@v4
+          node-version: '22'
+      - name: Configurar Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
@@ -34,197 +37,393 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           packages: ''
-      - name: Instalar paquetes SDK requeridos
-        run: sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
-      - name: Preparar proyecto Android
+      - name: Instalar componentes SDK
+        run: sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+      - name: Preparar proyecto Capacitor
         run: |
-          set -e
+          set -euo pipefail
           mkdir -p www
           cp tabacuba_interfaz_estable.html www/index.html
           cat > package.json <<'EOF'
           {
-            "name":"tabacuba","version":"1.0.0","private":true,
-            "dependencies":{"@capacitor/android":"^7.4.0","@capacitor/core":"^7.4.0"},
-            "devDependencies":{"@capacitor/cli":"^7.4.0"}
+            "name": "tabacuba",
+            "version": "1.0.0",
+            "private": true,
+            "dependencies": {
+              "@capacitor/android": "7.6.11",
+              "@capacitor/core": "7.6.11"
+            },
+            "devDependencies": {
+              "@capacitor/cli": "7.6.11"
+            }
           }
           EOF
-          echo '{"appId":"com.tabacuba.express","appName":"TABACUBA","webDir":"www","bundledWebRuntime":false}' > capacitor.config.json
+          cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "com.tabacuba.express",
+            "appName": "TABACUBA",
+            "webDir": "www",
+            "bundledWebRuntime": false
+          }
+          EOF
           npm install --no-audit --no-fund
           npx cap add android
           npx cap sync android
-      - name: Compilar APK
+      - name: Versionar y preparar firma de instalación directa
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
         run: |
-          cd android
-          chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug
-      - uses: actions/upload-artifact@v4
+          python - <<'PY'
+          from pathlib import Path
+          import os, re
+          p = Path("android/app/build.gradle")
+          s = p.read_text(encoding="utf-8")
+          number = int(os.environ["BUILD_NUMBER"])
+          s, code_count = re.subn(r"versionCode\s+\d+", f"versionCode {number}", s, count=1)
+          s, name_count = re.subn(r'versionName\s+["\'][^"\']+["\']', f'versionName "1.0.{number}"', s, count=1)
+          if code_count != 1 or name_count != 1:
+              raise SystemExit("No se pudieron establecer versionCode/versionName.")
+          if "signingConfig signingConfigs.debug" not in s:
+              s, release_count = re.subn(
+                  r"(buildTypes\s*\{\s*release\s*\{)",
+                  r"\1\n            signingConfig signingConfigs.debug",
+                  s,
+                  count=1
+              )
+              if release_count != 1:
+                  raise SystemExit("No se encontró el bloque release para configurar firma.")
+          p.write_text(s, encoding="utf-8")
+          PY
+      - name: Compilar APK release
+        working-directory: android
+        run: ./gradlew --no-daemon assembleRelease
+      - name: Verificar firma e integridad del APK
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
+          unzip -t "$APK" >/dev/null
+          mkdir -p instalador
+          cp "$APK" instalador/TABACUBA-Android.apk
+          sha256sum instalador/TABACUBA-Android.apk > instalador/TABACUBA-Android.sha256
+      - name: Publicar APK Android
+        uses: actions/upload-artifact@v4
         with:
           name: TABACUBA-Android
-          path: tabacuba-src/android/app/build/outputs/apk/debug/app-debug.apk
+          path: instalador/*
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
 
   windows:
-    name: Windows EXE
+    name: Windows ${{ matrix.label }}
     runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            label: x64
+            electron_version: 45.8.2
+            npm_arch: x64
+          - arch: arm64
+            label: ARM64
+            electron_version: 45.8.2
+            npm_arch: arm64
+          - arch: ia32
+            label: x86-LEGACY
+            electron_version: 43.10.1
+            npm_arch: ia32
     steps:
-      - uses: actions/setup-node@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
         with:
-          node-version: 22
-      - name: Descargar código y compilar instalador Windows
+          node-version: '24'
+      - name: Descargar código y construir TABACUBA para Windows
         shell: pwsh
         working-directory: ${{ runner.temp }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $build = Join-Path $env:RUNNER_TEMP 'tabacuba-build'
-          New-Item -ItemType Directory -Force -Path "$build\www", "$build\electron", "$build\build\icons" | Out-Null
-          $url = 'https://api.github.com/repos/castrotamayo01-hash/tabacuba-express./contents/tabacuba_interfaz_estable.html?ref=main'
-          $source = Invoke-RestMethod -Uri $url -Headers @{ 'Accept' = 'application/vnd.github+json'; 'User-Agent' = 'TABACUBA-build' }
-          [System.IO.File]::WriteAllBytes((Join-Path $build 'tabacuba_interfaz_estable.html'), [Convert]::FromBase64String(($source.content -replace '\\s','')))
+          $build = Join-Path $env:RUNNER_TEMP 'tabacuba-${{ matrix.arch }}'
+          New-Item -ItemType Directory -Force -Path "$build\www", "$build\electron", "$build\build\icons", "$build\out" | Out-Null
+          $headers = @{ 'Accept' = 'application/vnd.github+json'; 'User-Agent' = 'TABACUBA-build' }
+          $htmlUrl = 'https://api.github.com/repos/castrotamayo01-hash/tabacuba-express./contents/tabacuba_interfaz_estable.html?ref=main'
+          $htmlResponse = Invoke-RestMethod -Uri $htmlUrl -Headers $headers
+          [System.IO.File]::WriteAllBytes((Join-Path $build 'tabacuba_interfaz_estable.html'), [Convert]::FromBase64String(($htmlResponse.content -replace '\s','')))
           $patchUrl = 'https://api.github.com/repos/castrotamayo01-hash/tabacuba-express./contents/scripts/add_data_backup_access.py?ref=main'
-          $patch = Invoke-RestMethod -Uri $patchUrl -Headers @{ 'Accept' = 'application/vnd.github+json'; 'User-Agent' = 'TABACUBA-build' }
-          [System.IO.File]::WriteAllBytes((Join-Path $build 'add_data_backup_access.py'), [Convert]::FromBase64String(($patch.content -replace '\\s','')))
+          $patchResponse = Invoke-RestMethod -Uri $patchUrl -Headers $headers
+          [System.IO.File]::WriteAllBytes((Join-Path $build 'add_data_backup_access.py'), [Convert]::FromBase64String(($patchResponse.content -replace '\s','')))
+
           @'
           {
-            "name":"tabacuba","version":"1.0.0","private":true,
-            "main":"electron/main.cjs",
-            "scripts":{"win:build":"electron-builder --win nsis --x64"},
-            "devDependencies":{"electron":"^36.0.0","electron-builder":"^26.0.0"},
-            "build":{"appId":"com.tabacuba.express","productName":"TABACUBA",
-              "directories":{"output":"dist"},"files":["www/**/*","electron/**/*","package.json"],
-              "win":{"target":["nsis"],"icon":"build/icons/icon.ico"},
-              "nsis":{"oneClick":false,"allowToChangeInstallationDirectory":true}}
+            "name": "tabacuba",
+            "version": "1.0.${{ github.run_number }}",
+            "private": true,
+            "description": "TABACUBA - Gestión de recetas, grupos, vales e inventario",
+            "main": "electron/main.cjs",
+            "devDependencies": {
+              "electron": "${{ matrix.electron_version }}",
+              "electron-builder": "26.18.0"
+            },
+            "build": {
+              "appId": "com.tabacuba.express",
+              "productName": "TABACUBA",
+              "asar": true,
+              "directories": { "output": "dist" },
+              "files": ["www/**/*", "electron/**/*", "package.json"],
+              "win": {
+                "target": ["nsis"],
+                "icon": "build/icons/icon.ico",
+                "artifactName": "TABACUBA-Windows-Setup.exe"
+              },
+              "nsis": {
+                "oneClick": false,
+                "allowToChangeInstallationDirectory": true,
+                "createDesktopShortcut": true,
+                "createStartMenuShortcut": true,
+                "runAfterFinish": true,
+                "perMachine": false
+              }
+            }
           }
           '@ | Set-Content -Path (Join-Path $build 'package.json') -Encoding utf8
+
           @'
-          const {app,BrowserWindow}=require('electron');
-          const path=require('path');
-          function createWindow(){const w=new BrowserWindow({width:1280,height:850,minWidth:360,minHeight:600,autoHideMenuBar:true,webPreferences:{contextIsolation:true,nodeIntegration:false}});w.loadFile(path.join(__dirname,'..','www','index.html'));}
+          const { app, BrowserWindow } = require('electron');
+          const path = require('path');
+          function createWindow() {
+            const window = new BrowserWindow({
+              width: 1280, height: 850, minWidth: 360, minHeight: 600,
+              autoHideMenuBar: true, backgroundColor: '#F5F3EC',
+              webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true }
+            });
+            window.loadFile(path.join(__dirname, '..', 'www', 'index.html'));
+          }
           app.whenReady().then(createWindow);
-          app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});
+          app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
           '@ | Set-Content -Path (Join-Path $build 'electron\main.cjs') -Encoding utf8
+
           @'
           from PIL import Image, ImageDraw
-          im=Image.new('RGB',(512,512),(17,74,27)); d=ImageDraw.Draw(im)
-          d.ellipse((105,45,407,445),fill=(250,249,235))
-          d.line((256,85,256,420),fill=(17,74,27),width=18)
-          d.arc((115,125,265,260),190,350,fill=(17,74,27),width=15)
-          d.arc((245,170,395,300),190,350,fill=(17,74,27),width=15)
-          d.arc((115,235,265,370),190,350,fill=(17,74,27),width=15)
-          d.arc((245,280,395,410),190,350,fill=(17,74,27),width=15)
-          d.rectangle((240,420,272,452),fill=(246,177,24))
-          im.save('build/icons/icon.ico',sizes=[(256,256),(128,128),(64,64),(32,32)])
+          from pathlib import Path
+          im = Image.new("RGB", (512, 512), (17, 74, 27))
+          d = ImageDraw.Draw(im)
+          d.ellipse((105, 45, 407, 445), fill=(250, 249, 235))
+          d.line((256, 85, 256, 420), fill=(17, 74, 27), width=18)
+          d.arc((115, 125, 265, 260), 190, 350, fill=(17, 74, 27), width=15)
+          d.arc((245, 170, 395, 300), 190, 350, fill=(17, 74, 27), width=15)
+          d.arc((115, 235, 265, 370), 190, 350, fill=(17, 74, 27), width=15)
+          d.arc((245, 280, 395, 410), 190, 350, fill=(17, 74, 27), width=15)
+          d.rectangle((240, 420, 272, 452), fill=(246, 177, 24))
+          Path("build/icons").mkdir(parents=True, exist_ok=True)
+          im.save("build/icons/icon.ico", sizes=[(256,256),(128,128),(64,64),(32,32)])
           '@ | Set-Content -Path (Join-Path $build 'generate_icon.py') -Encoding utf8
+
           Push-Location $build
           try {
+            python -m pip install --disable-pip-version-check Pillow
             python add_data_backup_access.py
             Copy-Item tabacuba_interfaz_estable.html www\index.html
-            python -m pip install --disable-pip-version-check Pillow
-            python generate_icon.py
+            $env:npm_config_arch = '${{ matrix.npm_arch }}'
             npm install --no-audit --no-fund
-            npm run win:build
+            npx electron-builder --win nsis --${{ matrix.arch }}
+            $installer = Get-ChildItem -Path 'dist' -Filter '*.exe' -File | Select-Object -First 1
+            if ($null -eq $installer) { throw 'Electron Builder no produjo el instalador EXE.' }
+            $finalName = 'TABACUBA-Windows-__LABEL__.exe'
+            Copy-Item $installer.FullName (Join-Path 'out' $finalName) -Force
+            $appExe = Join-Path $build 'dist\win-unpacked\TABACUBA.exe'
+            if (-not (Test-Path $appExe)) { throw 'No se encontró el ejecutable empaquetado.' }
+
+            @'
+          import os, struct, sys
+          data = open(sys.argv[1], "rb").read(4096)
+          pe = struct.unpack_from("<I", data, 0x3c)[0]
+          if data[pe:pe+4] != b"PE\0\0":
+              raise SystemExit("Ejecutable PE inválido.")
+          machine = struct.unpack_from("<H", data, pe+4)[0]
+          expected = {"x64":0x8664, "arm64":0xAA64, "ia32":0x014c}[os.environ["EXPECTED_ARCH"]]
+          if machine != expected:
+              raise SystemExit(f"Arquitectura PE incorrecta: 0x{machine:04x}; esperado 0x{expected:04x}.")
+          print(f"Arquitectura PE verificada: {os.environ['EXPECTED_ARCH']}.")
+          '@ | Set-Content -Path (Join-Path $build 'verify_pe.py') -Encoding utf8
+            $env:EXPECTED_ARCH = '${{ matrix.arch }}'
+            python (Join-Path $build 'verify_pe.py') $appExe
+            $signature = Get-AuthenticodeSignature (Join-Path 'out' $finalName)
+            Write-Host "Firma Authenticode: $($signature.Status)"
           } finally { Pop-Location }
-      - uses: actions/upload-artifact@v4
+      - name: Publicar instalador Windows ${{ matrix.label }}
+        uses: actions/upload-artifact@v4
         with:
-          name: TABACUBA-Windows
-          path: ${{ runner.temp }}\tabacuba-build\dist\*.exe
+          name: TABACUBA-Windows-${{ matrix.arch }}
+          path: ${{ runner.temp }}\tabacuba-${{ matrix.arch }}\out\*.exe
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
 
   package:
-    name: Integrar APK y EXE en el ZIP
+    name: Integrar instaladores y verificar distribución
     runs-on: ubuntu-latest
     needs: [android, windows]
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
-      - name: Activar exportación e importación en el HTML principal
+      - name: Obtener código
+        uses: actions/checkout@v4
+      - name: Activar Datos y copias
         run: python scripts/add_data_backup_access.py
-      - uses: actions/download-artifact@v4
+      - name: Descargar APK Android
+        uses: actions/download-artifact@v4
         with:
           name: TABACUBA-Android
           path: instaladores/android
-      - uses: actions/download-artifact@v4
+      - name: Descargar Windows x64
+        uses: actions/download-artifact@v4
         with:
-          name: TABACUBA-Windows
-          path: instaladores/windows
-      - name: Añadir instaladores y verificar ZIP
+          name: TABACUBA-Windows-x64
+          path: instaladores/windows/x64
+      - name: Descargar Windows ARM64
+        uses: actions/download-artifact@v4
+        with:
+          name: TABACUBA-Windows-arm64
+          path: instaladores/windows/arm64
+      - name: Descargar Windows x86 heredado
+        uses: actions/download-artifact@v4
+        with:
+          name: TABACUBA-Windows-ia32
+          path: instaladores/windows/x86
+      - name: Añadir instaladores y comprobar ZIP
         run: |
           python - <<'PY'
           from pathlib import Path
           from zipfile import ZipFile, ZIP_DEFLATED
-          import os
+          import hashlib, os
+
           archive = Path("TABACUBA_Proyecto_GitHub_Instaladores.zip")
           temp = archive.with_name("TABACUBA_Proyecto_GitHub_Instaladores.updated.zip")
-          apk = next(Path("instaladores/android").glob("*.apk"), None)
-          exe = next(Path("instaladores/windows").glob("*.exe"), None)
           if not archive.is_file():
-              raise SystemExit("No se encontró el ZIP original del proyecto.")
-          if apk is None or exe is None:
-              raise SystemExit("No se encontraron los dos instaladores; no se modifica el ZIP.")
+              raise SystemExit("No se encontró el ZIP original de TABACUBA.")
+          files = {
+              "Instaladores/Android/TABACUBA-Android.apk": next(Path("instaladores/android").glob("*.apk"), None),
+              "Instaladores/Windows/TABACUBA-Windows-x64.exe": next(Path("instaladores/windows/x64").glob("*.exe"), None),
+              "Instaladores/Windows/TABACUBA-Windows-ARM64.exe": next(Path("instaladores/windows/arm64").glob("*.exe"), None),
+              "Instaladores/Windows/TABACUBA-Windows-x86-LEGACY.exe": next(Path("instaladores/windows/x86").glob("*.exe"), None),
+          }
+          missing = [name for name, path in files.items() if path is None or not path.is_file()]
+          if missing:
+              raise SystemExit("Faltan instaladores; se conserva el ZIP original: " + ", ".join(missing))
+
           updated_html = Path("tabacuba_interfaz_estable.html").read_bytes()
-          embedded_html_updated = 0
+          replaced_html = 0
           with ZipFile(archive, "r") as src, ZipFile(temp, "w", ZIP_DEFLATED) as dst:
               for item in src.infolist():
                   if item.filename.startswith("Instaladores/"):
                       continue
                   if item.filename.endswith("tabacuba_interfaz_estable.html"):
                       dst.writestr(item, updated_html)
-                      embedded_html_updated += 1
+                      replaced_html += 1
                   else:
                       dst.writestr(item, src.read(item.filename))
-          if embedded_html_updated == 0:
-              raise SystemExit("No se encontró el HTML de TABACUBA dentro del ZIP original.")
+          if replaced_html == 0:
+              raise SystemExit("No se encontró el HTML principal dentro del ZIP original.")
+
+          checksums = []
+          compatibility = """TABACUBA - MATRIZ DE COMPATIBILIDAD
+
+          ANDROID
+          - APK de instalación directa.
+          - Variante release firmada con la clave de depuración del runner.
+          - No está firmada para Google Play; su firma de prueba no garantiza actualización sobre una versión firmada con otra clave.
+
+          WINDOWS
+          - TABACUBA-Windows-x64.exe: Windows 10/11 x64 Intel/AMD.
+          - TABACUBA-Windows-ARM64.exe: Windows 10/11 ARM64.
+          - TABACUBA-Windows-x86-LEGACY.exe: paquete heredado para Windows 10 x86.
+          - Windows 7, Windows 8 y Windows 8.1 no están soportados por Electron moderno.
+          - Electron x86 termina soporte el 5 de enero de 2027.
+          - Los EXE no tienen certificado Authenticode; Windows puede mostrar una advertencia de SmartScreen.
+
+          Exporta una copia desde Datos y copias antes de reinstalar.
+          """
           with ZipFile(temp, "a", ZIP_DEFLATED) as dst:
-              dst.write(apk, "Instaladores/Android/TABACUBA.apk")
-              dst.write(exe, "Instaladores/Windows/TABACUBA-Instalador.exe")
+              for internal, source in files.items():
+                  dst.write(source, internal)
+                  checksums.append(f"{hashlib.sha256(source.read_bytes()).hexdigest()}  {source.name}")
+              dst.writestr("Instaladores/COMPATIBILIDAD.txt", compatibility)
+              dst.writestr("Instaladores/CHECKSUMS-SHA256.txt", "\n".join(checksums) + "\n")
+
           os.replace(temp, archive)
+          required = set(files) | {"Instaladores/COMPATIBILIDAD.txt", "Instaladores/CHECKSUMS-SHA256.txt"}
           with ZipFile(archive, "r") as check:
-              if check.testzip() is not None:
-                  raise SystemExit("Falló la comprobación de integridad del ZIP.")
-              required = {
-                  "Instaladores/Android/TABACUBA.apk",
-                  "Instaladores/Windows/TABACUBA-Instalador.exe"
-              }
+              bad = check.testzip()
+              if bad:
+                  raise SystemExit(f"ZIP dañado: {bad}")
               if not required.issubset(set(check.namelist())):
-                  raise SystemExit("No aparecen los dos instaladores dentro del ZIP.")
-          print(f"ZIP correcto: APK {apk.stat().st_size} bytes, EXE {exe.stat().st_size} bytes.")
+                  raise SystemExit("Faltan archivos requeridos dentro del ZIP.")
+              for internal in files:
+                  if check.getinfo(internal).file_size == 0:
+                      raise SystemExit(f"Instalador vacío: {internal}")
+          print(f"ZIP validado: HTML actualizado ({replaced_html} copia/s), 4 instaladores integrados.")
           PY
-      - name: Guardar ZIP actualizado en main
+      - name: Preparar distribución
+        run: |
+          set -euo pipefail
+          mkdir -p entrega
+          cp TABACUBA_Proyecto_GitHub_Instaladores.zip entrega/
+          cp instaladores/android/*.apk entrega/TABACUBA-Android.apk
+          cp instaladores/windows/x64/*.exe entrega/TABACUBA-Windows-x64.exe
+          cp instaladores/windows/arm64/*.exe entrega/TABACUBA-Windows-ARM64.exe
+          cp instaladores/windows/x86/*.exe entrega/TABACUBA-Windows-x86-LEGACY.exe
+          cp instaladores/android/*.sha256 entrega/TABACUBA-Android.sha256
+          cd entrega
+          sha256sum *.exe *.apk TABACUBA_Proyecto_GitHub_Instaladores.zip > CHECKSUMS-SHA256.txt
+      - name: Guardar HTML y ZIP en main
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add tabacuba_interfaz_estable.html TABACUBA_Proyecto_GitHub_Instaladores.zip
-          git commit -m "Añade respaldo de datos e instaladores Android y Windows al ZIP"
-          git push origin HEAD:main
-      - name: Preparar entrega
-        run: |
-          mkdir -p entrega
-          cp TABACUBA_Proyecto_GitHub_Instaladores.zip entrega/
-          cp instaladores/android/*.apk entrega/TABACUBA-Android.apk
-          cp instaladores/windows/*.exe entrega/TABACUBA-Windows.exe
-      - uses: actions/upload-artifact@v4
+          if ! git diff --cached --quiet; then
+            git commit -m "Publica instaladores Android y Windows x64 ARM64 x86"
+            git push origin HEAD:main
+          fi
+      - name: Subir paquete de distribución
+        uses: actions/upload-artifact@v4
         with:
-          name: TABACUBA-Paquete-Con-Instaladores
+          name: TABACUBA-Distribucion-Multiplataforma
           path: entrega/*
           if-no-files-found: error
           retention-days: 90
 
   release:
-    name: Publicar APK y EXE
+    name: Publicar Android y Windows
     runs-on: ubuntu-latest
     needs: package
+    permissions:
+      contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - name: Descargar distribución
+        uses: actions/download-artifact@v4
         with:
-          name: TABACUBA-Paquete-Con-Instaladores
+          name: TABACUBA-Distribucion-Multiplataforma
           path: release
-      - uses: softprops/action-gh-release@v2
+      - name: Crear publicación
+        uses: softprops/action-gh-release@v2
         with:
           tag_name: tabacuba-v1.0.${{ github.run_number }}
-          name: TABACUBA v1.0.${{ github.run_number }}
+          name: TABACUBA v1.0.${{ github.run_number }} - Android y Windows
           body: |
-            Instaladores generados desde la versión estable de TABACUBA.
-            - Android: APK de instalación directa, firmado con clave de depuración.
-            - Windows: instalador EXE NSIS de 64 bits.
+            Instaladores construidos desde el HTML estable de TABACUBA.
+
+            ANDROID
+            - APK release para instalación directa, firmado con clave de prueba del runner.
+            - No es una firma de Google Play ni conserva la identidad de firma entre compilaciones.
+
+            WINDOWS
+            - x64: Windows 10/11 Intel/AMD.
+            - ARM64: Windows 10/11 ARM.
+            - x86: paquete heredado para Windows 10 de 32 bits; Electron 43 termina soporte el 5 de enero de 2027.
+            - Windows 7/8/8.1 no son compatibles con Electron moderno.
+            - EXE sin certificado Authenticode; SmartScreen puede mostrar advertencias.
+
+            El ZIP incluye el proyecto, HTML actualizado, APK, los tres instaladores Windows, compatibilidad y checksums.
           files: release/*
           make_latest: true
