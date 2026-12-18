@@ -39,12 +39,13 @@ if new_call not in html:
         raise SystemExit(f"No se pudo proteger la importación: referencia a copia previa encontrada {count} veces.")
     html = html.replace(old_call, new_call, 1)
 
-old_message = 'Se descargó una copia previa.'
+old_messages = ['Se descargó una copia previa.', r'Se descarg\\xF3 una copia previa.']
 new_message = 'Copia previa guardada: ${backupResult.fileName || backupName}.'
 if new_message not in html:
-    if html.count(old_message) != 1:
+    matches = [candidate for candidate in old_messages if html.count(candidate)]
+    if len(matches) != 1 or html.count(matches[0]) != 1:
         raise SystemExit("No se pudo actualizar el mensaje de confirmación de la copia previa.")
-    html = html.replace(old_message, new_message, 1)
+    html = html.replace(matches[0], new_message, 1)
 
 path.write_text(html, encoding="utf-8")
 print("La importación exige una copia previa guardada y confirmada.")
