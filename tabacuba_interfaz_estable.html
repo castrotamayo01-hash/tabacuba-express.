@@ -6169,13 +6169,29 @@ Error generating stack: ` + n.message + `
         if (!Me(d) || typeof d.number != "string" || !Mf(d.date) || !Number.isInteger(d.diners) || Number(d.diners) < 1 || typeof d.responsible != "string" || typeof d.notes != "string" || !["recipes", "group"].includes(String(d.mode)) || !Array.isArray(d.recipeIds) || !d.recipeIds.every(fe) || !(d.groupId === null || fe(d.groupId)) || d.mode === "recipes" && d.groupId !== null || d.mode === "group" && d.recipeIds.length !== 0 || !Me(d.actualQuantities) || !Object.values(d.actualQuantities).every(c => c === null || Ft(c)))
             throw new Error("El borrador del vale no es v\xE1lido.");
     } }
-    function Lf(e, t) { if ((t ?? new TextEncoder().encode(e).byteLength) > 52428800)
-        throw new Error("El respaldo supera el l\xEDmite permitido de 50 MB."); let n; try {
-        n = JSON.parse(e);
+    function Lf(e, t) {
+        if (typeof e !== "string")
+            throw new Error("No se pudo leer el contenido del archivo seleccionado.");
+        if ((t ?? new TextEncoder().encode(e).byteLength) > 52428800)
+            throw new Error("El respaldo supera el límite permitido de 50 MB.");
+        let n = e.replace(/^\uFEFF/, "").trim();
+        if (!n)
+            throw new Error("El archivo está vacío. Comprueba que el respaldo terminó de guardarse antes de importarlo.");
+        let i;
+        try {
+            i = JSON.parse(n);
+        }
+        catch (o) {
+            if (o instanceof SyntaxError)
+                throw new Error("El archivo está incompleto o dañado: el contenido JSON no termina correctamente. Vuelve a descargar el respaldo.");
+            throw o;
+        }
+        if (!i || typeof i !== "object" || Array.isArray(i))
+            throw new Error("El JSON no tiene el formato de un respaldo TABACUBA.");
+        let o = hh(i);
+        So(o);
+        return o;
     }
-    catch {
-        throw new Error("El archivo no contiene JSON v\xE1lido.");
-    } let i = hh(n); return So(i), i; }
     var bh = "tabacuba-local", xh = 6;
     async function Uh() { return Sf(bh, xh, { upgrade(e, t, a, n) { if (e.objectStoreNames.contains("recipes") || e.createObjectStore("recipes", { keyPath: "id" }).createIndex("by-updated", "updatedAt"), e.objectStoreNames.contains("products") || e.createObjectStore("products", { keyPath: "id" }).createIndex("by-name", "name"), e.objectStoreNames.contains("preferences") || e.createObjectStore("preferences", { keyPath: "id" }), t < 2 && e.objectStoreNames.contains("recipes")) {
             let i = n.objectStore("recipes"), o = s => s ? (s.update(Sa(s.value)), s.continue().then(r => o(r))) : Promise.resolve();
