@@ -428,7 +428,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $build = Join-Path $env:RUNNER_TEMP 'tabacuba-${{ matrix.arch }}'
-          New-Item -ItemType Directory -Force -Path "$build\www", "$build\electron", "$build\build\icons", "$build\out" | Out-Null
+          New-Item -ItemType Directory -Force -Path "$build\www", "$build\electron", "$build\build\icons", "$build\out", "$build\tests" | Out-Null
           $headers = @{ 'Accept' = 'application/vnd.github+json'; 'User-Agent' = 'TABACUBA-build' }
           $htmlUrl = 'https://api.github.com/repos/castrotamayo01-hash/tabacuba-express./contents/tabacuba_interfaz_estable.html?ref=main'
           $htmlResponse = Invoke-RestMethod -Uri $htmlUrl -Headers $headers
@@ -445,6 +445,14 @@ jobs:
           $jsonReadPatchUrl = 'https://api.github.com/repos/castrotamayo01-hash/tabacuba-express./contents/scripts/patch_json_import_read.py?ref=main'
           $jsonReadPatchResponse = Invoke-RestMethod -Uri $jsonReadPatchUrl -Headers $headers
           [System.IO.File]::WriteAllBytes((Join-Path $build 'patch_json_import_read.py'), [Convert]::FromBase64String(($jsonReadPatchResponse.content -replace '\s','')))
+
+          $helperUrl = 'https://api.github.com/repos/castrotamayo01-hash/tabacuba-express./contents/scripts/windows_backup_save.cjs?ref=main'
+          $helperResponse = Invoke-RestMethod -Uri $helperUrl -Headers $headers
+          [System.IO.File]::WriteAllBytes((Join-Path $build 'electron\backup-save.cjs'), [Convert]::FromBase64String(($helperResponse.content -replace '\s','')))
+
+          $testUrl = 'https://api.github.com/repos/castrotamayo01-hash/tabacuba-express./contents/tests/windows_backup_save.test.cjs?ref=main'
+          $testResponse = Invoke-RestMethod -Uri $testUrl -Headers $headers
+          [System.IO.File]::WriteAllBytes((Join-Path $build 'tests\windows_backup_save.test.cjs'), [Convert]::FromBase64String(($testResponse.content -replace '\s','')))
 
           @'
           {
@@ -484,28 +492,9 @@ jobs:
           const { app, BrowserWindow, ipcMain, dialog } = require('electron');
           const path = require('path');
           const fs = require('fs');
+          const { registerBackupSave } = require('./backup-save.cjs');
 
-          ipcMain.handle('tabacuba:save-backup', async (event, payload) => {
-            if (!payload || typeof payload.contents !== 'string' || Buffer.byteLength(payload.contents, 'utf8') > 50 * 1024 * 1024) {
-              throw new Error('El respaldo no es válido o supera los 50 MB.');
-            }
-            const suggestedName = path.basename(String(payload.fileName || 'TABACUBA-respaldo.json')).replace(/[^a-zA-Z0-9._-]/g, '_');
-            const owner = BrowserWindow.fromWebContents(event.sender);
-            const options = {
-              title: 'Guardar respaldo de TABACUBA',
-              defaultPath: path.join(app.getPath('documents'), suggestedName),
-              buttonLabel: 'Guardar respaldo',
-              filters: [{ name: 'Respaldo JSON', extensions: ['json'] }]
-            };
-            const result = owner ? await dialog.showSaveDialog(owner, options) : await dialog.showSaveDialog(options);
-            if (result.canceled || !result.filePath) return { saved: false, cancelled: true };
-            await fs.promises.writeFile(result.filePath, payload.contents, { encoding: 'utf8', flag: 'w' });
-            const stat = await fs.promises.stat(result.filePath);
-            if (stat.size !== Buffer.byteLength(payload.contents, 'utf8')) {
-              throw new Error('La comprobación del tamaño del respaldo no coincide.');
-            }
-            return { saved: true, fileName: path.basename(result.filePath), path: result.filePath, size: stat.size };
-          });
+          registerBackupSave({ ipcMain, dialog, BrowserWindow, app, fs, path });
 
           function createWindow() {
             const window = new BrowserWindow({
@@ -558,6 +547,9 @@ jobs:
             Copy-Item tabacuba_interfaz_estable.html www\index.html
             $env:npm_config_arch = '${{ matrix.npm_arch }}'
             npm install --no-audit --no-fund
+            Write-Host 'Ejecutando pruebas Windows del guardado JSON...'
+            node --test tests/windows_backup_save.test.cjs
+            if ($LASTEXITCODE -ne 0) { throw 'Fallaron las pruebas Windows de guardado de respaldos.' }
             npx electron-builder --win nsis --${{ matrix.arch }}
             $installer = Get-ChildItem -Path 'dist' -Filter '*.exe' -File | Select-Object -First 1
             if ($null -eq $installer) { throw 'Electron Builder no produjo el instalador EXE.' }
